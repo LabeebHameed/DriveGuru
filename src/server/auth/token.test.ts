@@ -30,4 +30,20 @@ describe("session tokens", () => {
     expect(await verifySession(undefined, SECRET)).toBeNull();
     expect(await verifySession("nope", SECRET)).toBeNull();
   });
+
+  it("carries the guardian viewer flag", async () => {
+    const token = await signSession({ ...user, viewer: "guardian" }, SECRET);
+    expect(await verifySession(token, SECRET)).toMatchObject({ sub: "u1", role: "student", viewer: "guardian" });
+  });
+
+  it("leaves the viewer out for learner sessions and still accepts old tokens", async () => {
+    const payload = await verifySession(await signSession(user, SECRET), SECRET);
+    expect(payload).not.toBeNull();
+    expect(payload!.viewer).toBeUndefined();
+  });
+
+  it("drops an unknown viewer value", async () => {
+    const token = await signSession({ ...user, viewer: "admin" as never }, SECRET);
+    expect((await verifySession(token, SECRET))!.viewer).toBeUndefined();
+  });
 });

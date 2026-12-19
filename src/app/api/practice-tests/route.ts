@@ -2,7 +2,8 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { practiceTestBookings, practiceTests } from "@/db/schema";
-import { apiAuth } from "@/server/auth/api";
+import { apiAuth, jsonError } from "@/server/auth/api";
+import { isGuardian } from "@/server/auth/session";
 import { readJson } from "../_lib/http";
 import { passed, readyForTest } from "../_lib/progress-calc";
 
@@ -33,6 +34,8 @@ export async function GET() {
 export async function POST(req: Request) {
   const auth = await apiAuth(["student"]);
   if (auth instanceof Response) return auth;
+  // A parent can look around, but the practice record is the learner's own.
+  if (isGuardian(auth)) return jsonError("Practice results are recorded for the learner only.", 403);
   const input = await readJson(req, body);
   if (input instanceof Response) return input;
   const db = await getDb();

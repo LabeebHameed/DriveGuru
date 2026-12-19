@@ -8,7 +8,10 @@ import { isRole, type Role } from "./roles";
 export const SESSION_COOKIE = "driveguru_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 
-export type SessionPayload = { sub: string; role: Role; exp: number };
+/** "guardian": a parent signed in with the guardian email; `sub` is still the learner's account. */
+export type Viewer = "guardian";
+
+export type SessionPayload = { sub: string; role: Role; exp: number; viewer?: Viewer };
 
 const encoder = new TextEncoder();
 
@@ -36,7 +39,7 @@ async function hmacKey(secret: string) {
 }
 
 export async function signSession(
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; viewer?: Viewer },
   secret: string,
   now = Date.now(),
 ): Promise<string> {
@@ -44,6 +47,7 @@ export async function signSession(
     sub: user.id,
     role: user.role,
     exp: Math.floor(now / 1000) + SESSION_TTL_SECONDS,
+    ...(user.viewer ? { viewer: user.viewer } : {}),
   };
   const body = b64url(encoder.encode(JSON.stringify(payload)));
   const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(body));
@@ -69,6 +73,8 @@ export async function verifySession(
     if (!ok) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromB64url(body))) as SessionPayload;
     if (typeof payload.sub !== "string" || !isRole(payload.role)) return null;
+    // Tokens issued before guardian sessions have no viewer; anything unknown is treated as the learner.
+    if (payload.viewer !== "guardian") delete payload.viewer;
     return payload.exp * 1000 > now ? payload : null;
   } catch {
     return null;

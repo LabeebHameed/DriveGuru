@@ -5,12 +5,16 @@ import { checkIns } from "./check-in";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { courses, enrollments, lessons, users, vehicles, pickups } from "@/db/schema";
-import { lessonsLeft } from "./lessons-left";
+import { decideLessonKind } from "@/server/scheduling/lesson-kind";
+import { countUsed, lessonsLeft } from "./lessons-left";
 
 export const getActiveCourse = cache(async (studentId: string) => {
   const db = await getDb();
   const [enrollment] = await db
-    .select({ id: enrollments.id, createdAt: enrollments.createdAt, vehicleType: courses.vehicleType, courseName: courses.name, minutes: courses.lessonMinutes, lessonCount: courses.lessonCount })
+    .select({ id: enrollments.id, createdAt: enrollments.createdAt, vehicleType: courses.vehicleType, courseName: courses.name, minutes: courses.lessonMinutes, lessonCount: courses.lessonCount,
+      priceInr: courses.priceInr, extraLessonPriceInr: courses.extraLessonPriceInr, simulatorSessions: courses.simulatorSessions,
+      includesPickup: courses.includesPickup, includesTheory: courses.includesTheory, includesLicence: courses.includesLicence, govtFeeInr: courses.govtFeeInr,
+      signedAt: enrollments.signedAt, signedName: enrollments.signedName })
     .from(enrollments)
     .innerJoin(courses, eq(courses.id, enrollments.courseId))
     .where(and(eq(enrollments.studentId, studentId), eq(enrollments.status, "active")))
@@ -30,6 +34,8 @@ export async function getStudentDashboard(studentId: string) {
       startsAt: lessons.startsAt,
       durationMinutes: lessons.durationMinutes,
       status: lessons.status,
+      lateCancel: lessons.lateCancel,
+      kind: lessons.kind,
       instructor: users.name,
       instructorId: lessons.instructorId,
     })
@@ -38,7 +44,11 @@ export async function getStudentDashboard(studentId: string) {
     .where(eq(lessons.enrollmentId, enrollment.id))
     .orderBy(asc(lessons.startsAt));
 
-  const completed = mine.filter((l) => l.status === "completed").length;
+  const { completed, lateCancelled, noShows, used } = countUsed(mine);
+  // What bookLesson counts when it prices the next booking: also scheduled lessons, course/extra kinds only.
+  const booked = mine.filter(l => (l.kind === "course" || l.kind === "extra") &&
+    (["scheduled", "completed", "no_show"].includes(l.status) || (l.status === "cancelled" && l.lateCancel))).length;
+  const nextBooking = decideLessonKind(enrollment, booked);
   const now = new Date();
   const upcoming = mine.filter((l) => l.status === "scheduled" && l.startsAt >= now);
 
@@ -56,7 +66,10 @@ export async function getStudentDashboard(studentId: string) {
   return {
     ...enrollment,
     lessons: mine,
-    progress: lessonsLeft(enrollment.lessonCount, completed),
+    progress: lessonsLeft(enrollment.lessonCount, completed, used),
+    usage: { lateCancelled, noShows },
+    /** Price of the next lesson to book: null while it is still part of the course. */
+    nextBookingPriceInr: nextBooking.kind === "course" ? null : nextBooking.priceInr,
     next: active ?? upcoming[0] ?? null,
     pickup, vehicle, ride,
     upNext: upcoming.filter(l => l.id !== (active ?? upcoming[0])?.id),

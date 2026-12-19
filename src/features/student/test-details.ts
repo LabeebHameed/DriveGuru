@@ -6,7 +6,6 @@ export type LicenceRecord = {
   finalDate: string | null;
   attempts: number;
   vehicle: string | null;
-  learnerDate: string | null;
 };
 
 export function testStatus(record: LicenceRecord, today: string) {

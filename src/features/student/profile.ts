@@ -11,3 +11,10 @@ export const getStudentProfile = cache(async (id: string) => {
   if (!row) throw new Error("Student profile unavailable");
   return row;
 });
+
+/** The parent's name for a guardian session ("Parent" when the school has none on file). */
+export const getGuardianName = cache(async (studentId: string) => {
+  const db = await getDb();
+  const [row] = await db.select({ name: users.guardianName }).from(users).where(eq(users.id, studentId)).limit(1);
+  return row?.name?.trim() || "Parent";
+});

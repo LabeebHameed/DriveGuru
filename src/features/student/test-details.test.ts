@@ -9,7 +9,7 @@ function exampleRecord(issued: string, vehicle: string): LicenceRecord {
   const last = new Date(Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth() + 1, 0));
   expiry.setUTCDate(Math.min(day.getUTCDate(), last.getUTCDate()));
   return {
-    stage: "test_booked", issued, learnerDate: issued,
+    stage: "test_booked", issued,
     expires: expiry.toISOString().slice(0, 10), eligible: afterDays(30),
     finalDate: afterDays(35), attempts: 0, vehicle,
   };

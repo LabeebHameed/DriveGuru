@@ -20,7 +20,6 @@ export async function getLicenceRecord(studentId: string): Promise<LicenceRecord
     finalDate: sql<string | null>`c.test_date`,
     attempts: sql<number>`c.attempts`,
     vehicle: sql<string | null>`v.name || ' · ' || v.reg_number`,
-    learnerDate: sql<string | null>`to_jsonb(c) ->> 'll_test_date'`,
   }).from(sql`public.licence_cases c left join vehicles v on v.id = c.test_vehicle_id`)
     .where(sql`c.student_id = ${studentId}`).limit(1);
   return record ?? null;

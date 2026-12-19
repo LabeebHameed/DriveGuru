@@ -6,10 +6,13 @@ import { getStudentDashboard } from "@/features/student/queries";
 import { homeStatus } from "@/features/student/home-status";
 import { getLiveRoute } from "@/features/student/live-route";
 import { lessonTime } from "@/features/student/report";
-import { requireRole } from "@/server/auth/session";
+import { enrollmentTerms } from "@/features/student/enrollment-terms";
+import { isGuardian, requireRole } from "@/server/auth/session";
 import type { MapLine, MapMarker } from "@/components/map/map-view";
 import { cn } from "@/lib/utils";
+import { BookLesson } from "../book-lesson";
 import { Reschedule } from "../reschedule";
+import { SignEnrollment } from "../sign-enrollment";
 import { CarModel } from "./car-model";
 import { LiveMap } from "./live-map";
 import { LessonStops } from "./stops";
@@ -19,7 +22,8 @@ export const metadata = { title: "My course" };
 const REFRESH_MS = 10_000;
 
 export default async function Home() {
-  const { sub } = await requireRole("student");
+  const session = await requireRole("student");
+  const { sub } = session;
   const data = await getStudentDashboard(sub);
   if (!data) return <p className="panel p-5">No active course. Contact the school to check your enrolment.</p>;
   const { progress, next, pickup, ride } = data;
@@ -112,6 +116,8 @@ export default async function Home() {
       {live && <RouteNote estimated={live.estimated} recordedAt={live.car?.recordedAt} />}
     </LiveMap>}
     <div className={cn("grid min-w-0 gap-4", next && "md:col-start-2")}>
+    <SignEnrollment enrollmentId={data.id} courseName={data.courseName} terms={enrollmentTerms(data)}
+      signedAt={data.signedAt?.toISOString() ?? null} signedName={data.signedName} guardian={isGuardian(session)} />
     <section className="panel grid gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{data.courseName}</h2>
@@ -124,6 +130,8 @@ export default async function Home() {
         {progress.total === null && " · Pay per lesson"} · {data.minutes} min per lesson
       </p>
       {!!progress.total && <progress aria-label="Lessons completed" className="h-2 w-full" max={progress.total} value={progress.done} />}
+      <BookLesson enrollmentId={data.id} durationMinutes={data.minutes} priceInr={data.nextBookingPriceInr}
+        refresher={data.lessonCount === null} className="w-full" />
     </section>
 
     {data.upNext.length > 0 && <section aria-label="Coming up" className="panel">

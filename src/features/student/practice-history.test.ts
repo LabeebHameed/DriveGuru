@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { questions } from "./practice";
-import { appendResult, parseHistory, summarise, toResult, type Result } from "./practice-history";
+import { appendResult, parseHistory, practiceStats, summarise, toResult, type Result } from "./practice-history";
 
 const result = (score: number, signs: [number, number], rules: [number, number]): Result =>
   ({ at: 1, score, total: 15, signs, rules });
@@ -45,5 +45,24 @@ describe("summarise", () => {
   it("names no weakest type on a tie", () => {
     expect(summarise([result(8, [2, 4], [6, 11])]).weakest).toBe("Road signs");
     expect(summarise([result(10, [2, 4], [6, 12])]).weakest).toBeNull();
+  });
+});
+
+describe("practiceStats", () => {
+  const local = [result(10, [2, 5], [8, 10])];
+
+  it("reads best and attempts from the school record and weakest from the device", () => {
+    const stats = practiceStats([{ score: 9, total: 15 }, { score: 14, total: 15 }, { score: 12, total: 15 }], local);
+    expect(stats.best).toEqual({ score: 14, total: 15 });
+    expect(stats.attempts).toBe(3);
+    expect(stats.weakest).toBe("Road signs");
+  });
+
+  it("falls back to this device when the school record is unavailable", () => {
+    expect(practiceStats(null, local)).toEqual(summarise(local));
+  });
+
+  it("is empty with no attempts", () => {
+    expect(practiceStats([], [])).toEqual({ best: null, attempts: 0, weakest: null });
   });
 });

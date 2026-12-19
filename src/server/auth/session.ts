@@ -7,10 +7,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { env } from "@/server/env";
 import { homeForRole, type Role } from "./roles";
-import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession, type SessionPayload } from "./token";
+import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession, type SessionPayload, type Viewer } from "./token";
 
-export async function startSession(user: { id: string; role: Role }) {
-  const token = await signSession(user, env.sessionSecret);
+export async function startSession(user: { id: string; role: Role }, options?: { viewer?: Viewer }) {
+  const token = await signSession({ ...user, viewer: options?.viewer }, env.sessionSecret);
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -42,3 +42,6 @@ export async function requireRole(role: Role): Promise<SessionPayload> {
   if (session.role !== role) redirect(homeForRole(session.role));
   return session;
 }
+
+/** Whether the session belongs to a parent viewing the learner's account (they cannot e-sign). */
+export const isGuardian = (session: Pick<SessionPayload, "viewer">) => session.viewer === "guardian";

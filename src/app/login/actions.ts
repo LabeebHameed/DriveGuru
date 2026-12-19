@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { env } from "@/server/env";
 import { z } from "zod";
@@ -24,10 +24,25 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   const db = await getDb();
   const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
-  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) return invalid;
+  if (user) {
+    if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return invalid;
+    await startSession(user);
+    redirect(homeForRole(user.role));
+  }
 
-  await startSession(user);
-  redirect(homeForRole(user.role));
+  // No account with this email: it may be a parent's. A guardian email opens the learner's own account
+  // with the learner's password; with siblings on one email, the password picks the child.
+  const children = await db
+    .select()
+    .from(users)
+    .where(and(eq(users.role, "student"), sql`lower(${users.guardianEmail}) = ${parsed.data.email}`));
+  for (const child of children) {
+    if (await verifyPassword(parsed.data.password, child.passwordHash)) {
+      await startSession(child, { viewer: "guardian" });
+      redirect(homeForRole(child.role));
+    }
+  }
+  return invalid;
 }
 
 export async function logout() {

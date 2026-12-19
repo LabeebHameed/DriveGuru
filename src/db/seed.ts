@@ -523,7 +523,7 @@ LEARNERS.forEach((s, k) => {
   userRows.push({
     id: studentId, name: s.name, email: `${firstName.toLowerCase()}.student@driveguru.test`, role: "student", passwordHash,
     phone: phone(200 + k), gender: s.g, address, dateOfBirth: `${now.getFullYear() - s.age}-${pad((k * 5) % 12 + 1)}-${pad((k * 7) % 27 + 1)}`,
-    ...(s.guardian ? { guardianName: `${guardianFirst} ${s.name.split(" ")[1]}`, guardianPhone: phone(300 + k), guardianEmail: `${guardianFirst.toLowerCase()}.${s.name.split(" ")[1]!.toLowerCase()}@example.com` } : {}),
+    ...(s.guardian ? { guardianName: `${guardianFirst} ${s.name.split(" ")[1]}`, guardianPhone: phone(300 + k), guardianEmail: `${firstName.toLowerCase()}.parent@driveguru.test` } : {}),
   });
 
   const vehIdx: number | null = s.veh ?? (s.c === "TW" ? 12 + (k % 6) : I.car);

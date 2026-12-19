@@ -5,7 +5,7 @@ import { getLicenceRecord } from "@/features/student/licence";
 import { getActiveCourse } from "@/features/student/queries";
 import { schoolDay } from "@/features/student/report";
 import { testStatus } from "@/features/student/test-details";
-import { requireRole } from "@/server/auth/session";
+import { isGuardian, requireRole } from "@/server/auth/session";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "My tests" };
@@ -38,20 +38,20 @@ function TestCard({ title, status, rows }: { title: string; status: string; rows
 }
 
 export default async function Tests() {
-  const { sub } = await requireRole("student");
+  const session = await requireRole("student");
+  const { sub } = session;
   const course = await getActiveCourse(sub);
   if (course?.lessonCount === null) redirect("/student/home");
   const record = await getLicenceRecord(sub);
   const status = record && testStatus(record, schoolDay(new Date()));
 
   return <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-    <div className="grid gap-3"><Practice /></div>
+    <div className="grid gap-3"><Practice guardian={isGuardian(session)} /></div>
     <div className="grid gap-3">
     <h2 className="font-semibold">Licence tests</h2>
     {!record || !status ? <p className="panel p-4 text-sm">No test details recorded yet. Contact the school for your learner’s or final test schedule.</p> : <>
       <section className="grid gap-3 sm:grid-cols-2 md:grid-cols-1">
         <TestCard title="Learner’s test" status={status.learner} rows={[
-          ["Test date", date(record.learnerDate)],
           ["Licence issued", date(record.issued)],
           ["Licence expires", date(record.expires)],
         ]} />

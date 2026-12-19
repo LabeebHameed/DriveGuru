@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { createPaper, passMark, seconds, total, advance, duration, type Attempt } from "@/features/student/practice";
-import { appendResult, HISTORY_KEY, parseHistory, summarise, toResult } from "@/features/student/practice-history";
+import { appendResult, HISTORY_KEY, parseHistory, practiceStats, toResult } from "@/features/student/practice-history";
 import { cn } from "@/lib/utils";
 import { RoadSign } from "./road-sign";
 
@@ -29,13 +29,21 @@ function readHistory() {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const card = "panel grid gap-4 p-5";
 
-export function Practice() {
+type Saved = { score: number; total: number };
+const scheduledDay = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
+/** `guardian`: a parent is viewing, so attempts are not recorded for the learner. */
+export function Practice({ guardian = false }: { guardian?: boolean }) {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [now, setNow] = useState(0);
   const saved = useRef<Attempt | null>(null);
   const stored = useSyncExternalStore(subscribe, readHistory, () => null);
   const history = useMemo(() => parseHistory(stored), [stored]);
-  const stats = summarise(history);
+  // The school's record (null until loaded, or when offline, then this device's copy is shown).
+  const [server, setServer] = useState<Saved[] | null>(null);
+  const [scheduled, setScheduled] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const stats = useMemo(() => practiceStats(server, history), [server, history]);
   const { paper = [], answers = [], deadline = 0 } = attempt ?? {};
   const index = answers.length;
   const question = paper[index];
@@ -64,17 +72,52 @@ export function Practice() {
     };
   }, [question]);
 
-  // Keep each finished attempt on this device so Best, Attempts and Weakest have something to show.
   useEffect(() => {
-    if (!finished || !attempt || saved.current === attempt) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/practice-tests", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json() as { tests: Saved[]; scheduled: { scheduledFor: string }[]; readyForTest: boolean };
+        if (cancelled) return;
+        setServer(data.tests);
+        setScheduled(data.scheduled[0]?.scheduledFor ?? null);
+        setReady(data.readyForTest);
+      } catch {
+        // Offline: the stats below fall back to this device's copy.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Save each finished attempt to the school (so staff see who is ready for the real test) and keep a copy
+  // on this device: it is the offline fallback and the only place the signs / rules split lives.
+  useEffect(() => {
+    if (!finished || !attempt || saved.current === attempt || guardian) return;
     saved.current = attempt;
+    const result = toResult(attempt.paper, attempt.answers, Date.now());
     try {
-      localStorage.setItem(HISTORY_KEY, appendResult(localStorage.getItem(HISTORY_KEY), toResult(attempt.paper, attempt.answers, Date.now())));
+      localStorage.setItem(HISTORY_KEY, appendResult(localStorage.getItem(HISTORY_KEY), result));
       window.dispatchEvent(new Event(HISTORY_EVENT));
     } catch {
       // Private browsing can refuse storage; the practice itself still works.
     }
-  }, [finished, attempt]);
+    (async () => {
+      try {
+        const res = await fetch("/api/practice-tests", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ score: result.score, total: result.total }),
+        });
+        if (!res.ok) return;
+        const data = await res.json() as { test: Saved; readyForTest: boolean };
+        setServer(list => list && [...list, data.test]);
+        setScheduled(null);
+        setReady(data.readyForTest);
+      } catch {
+        // Offline: the attempt stays on this device.
+      }
+    })();
+  }, [finished, attempt, guardian]);
 
   const quit = <button type="button" onClick={() => setAttempt(null)}
     className="flex h-10 w-fit items-center gap-1 rounded-full border bg-card pr-3 pl-2 text-xs">
@@ -92,6 +135,13 @@ export function Practice() {
       <p className="mt-0.5 text-xs text-muted-foreground">{total} questions · {seconds} seconds each · from the RTO learner’s test bank</p>
       <p className="mt-1 text-xs text-muted-foreground">Pass mark {passMark} of {total}. Choose one answer per question. Timed-out questions score zero.</p>
     </div>
+    {scheduled && <p className="rounded-xl bg-warn-tint px-3 py-2 text-xs text-warn">
+      The school scheduled a practice test for {scheduledDay.format(new Date(scheduled))}. Take it below.
+    </p>}
+    {ready && <p className="rounded-xl bg-accent-tint px-3 py-2 text-xs font-medium text-primary">
+      You are ready for the real learner’s test.
+    </p>}
+    {guardian && <p className="text-xs text-muted-foreground">Parent view: practice attempts are not recorded.</p>}
     <dl className="grid grid-cols-3 gap-2">
       <div className="rounded-xl bg-muted p-2.5">
         <dt className="text-[10px] text-muted-foreground">Best score</dt>

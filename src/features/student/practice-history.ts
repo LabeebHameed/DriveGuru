@@ -1,6 +1,6 @@
 import type { Question } from "./practice";
 
-/** Finished practice attempts live in the browser only (no server record). */
+/** Finished attempts are saved to the school (POST /api/practice-tests); this copy on the device is the offline fallback and feeds Weakest. */
 export const HISTORY_KEY = "dg-practice-history";
 const KEEP = 50;
 
@@ -63,4 +63,18 @@ export function summarise(history: Result[]) {
     if (a !== b) weakest = a < b ? "Road signs" : "Traffic rules";
   }
   return { best, attempts: history.length, weakest };
+}
+
+type ServerAttempt = { score: number; total: number };
+
+/**
+ * Stats for the practice card. Best and Attempts come from the school's record when it could be read;
+ * the server stores only score and total, so Weakest (signs vs rules) always comes from this device.
+ */
+export function practiceStats(server: ServerAttempt[] | null, local: Result[]) {
+  const onDevice = summarise(local);
+  if (!server) return onDevice;
+  let best: ServerAttempt | null = null;
+  for (const t of server) if (t.total > 0 && (!best || t.score / t.total > best.score / best.total)) best = t;
+  return { best, attempts: server.length, weakest: onDevice.weakest };
 }

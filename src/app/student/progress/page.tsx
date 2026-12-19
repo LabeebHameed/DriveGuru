@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStudentDashboard } from "@/features/student/queries";
+import { usageNote } from "@/features/student/lessons-left";
 import { lessonTime, schoolDay } from "@/features/student/report";
 import { requireRole } from "@/server/auth/session";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,9 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
           <span>{done} of {total} lessons done</span><strong>{percent}%</strong>
         </div>
         <progress aria-label="Course completion" className="h-2 w-full" max={100} value={percent} />
+        {usageNote(data.usage.lateCancelled, data.usage.noShows) && <p className="mt-2 text-[11px] text-muted-foreground">
+          {usageNote(data.usage.lateCancelled, data.usage.noShows)} · cancel at least 3 hours ahead to keep a lesson
+        </p>}
       </div>
       <dl className="flex gap-6 border-y py-4">
         <div><dt className="text-sm text-muted-foreground">Minutes driven</dt><dd className="text-xl font-semibold">{minutes}</dd></div>

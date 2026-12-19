@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 
-export function AvatarMenu({ initials, name, children }: { initials: string; name: string; children: React.ReactNode }) {
+/** The round initials button; opens a small menu holding whatever it is given. `parent` marks a guardian session. */
+export function AvatarMenu({ initials, name, detail, parent = false, children }: {
+  initials: string; name: string; detail?: string; parent?: boolean; children: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const menu = useId();
@@ -30,13 +34,17 @@ export function AvatarMenu({ initials, name, children }: { initials: string; nam
     <div ref={root} className="relative">
       <button type="button" aria-label="Account menu" aria-expanded={open} aria-controls={open ? menu : undefined}
         onClick={() => setOpen(!open)}
-        className="flex size-10 items-center justify-center rounded-full bg-accent-tint text-xs font-medium text-primary">
+        className={cn("flex size-10 items-center justify-center rounded-full text-xs font-medium",
+          parent ? "bg-primary text-primary-foreground" : "bg-accent-tint text-primary")}>
         {initials}
       </button>
       {open && <div id={menu}
         onClick={event => { if ((event.target as Element).closest("a")) setOpen(false); }}
         className="account-menu absolute top-full right-0 z-30 mt-2 w-56 rounded-2xl border bg-card p-2 shadow-lg">
-        {name && <p className="truncate px-3 py-2 text-xs text-muted-foreground">{name}</p>}
+        {name && <p className="px-3 py-2 text-xs text-muted-foreground">
+          <span className="block truncate">{name}</span>
+          {detail && <span className="block truncate">{detail}</span>}
+        </p>}
         {children}
       </div>}
     </div>
