@@ -2,7 +2,7 @@ import { IconArrowUpRight as ArrowUpRight, IconClock as Clock, IconPhone as Phon
 import Link from "next/link";
 import { initials } from "@/features/admin/students/profile-ui";
 import { AdminShell } from "@/components/shell/admin-shell";
-import { SOURCE_LABELS, STATUS_LABELS, VEHICLE_LABELS, followUpBucket } from "@/features/admin/enquiries/logic";
+import { SOURCE_LABELS, STATUS_LABELS, VEHICLE_LABELS, followUpBucket, isOpen } from "@/features/admin/enquiries/logic";
 import { listLeads } from "@/features/admin/enquiries/queries";
 import { first, Notice } from "@/features/admin/fleet/ui";
 import { STAGE_LABEL } from "@/features/admin/licence/stages";
@@ -10,7 +10,7 @@ import { getLicenceBoard } from "@/features/admin/licence/queries";
 import { matchesSearch, pick } from "@/features/admin/list";
 import { STUDENT_VIEW_LABELS, inStudentView, parseStudentView, type StudentView } from "@/features/admin/students/logic";
 import { listStudents } from "@/features/admin/students/queries";
-import { AddMenu, Empty, FilterChips, recordPage, SearchForm, Toolbar } from "@/features/admin/ui";
+import { AddMenu, Empty, FilterChips, recordPage, SearchForm, StatCard, Toolbar } from "@/features/admin/ui";
 import { formatDateTime, formatInr, formatYmd } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
 import { ymd } from "@/server/scheduling/rules";
@@ -31,6 +31,12 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const dueOnly = view === "enquiries" && pick(sp.due) === "1";
   const expiring = new Set(board.alerts.expiring.map(l => l.studentId));
   const expiryOnly = pick(sp.expiry) === "1" && view !== "enquiries";
+  // Overview numbers always describe the whole school, whatever the list below is filtered to.
+  const activeCount = students.filter((r) => r.state === "active").length;
+  const openLeads = leads.filter((l) => isOpen(l.lead.status)).length;
+  const owing = students.filter((r) => r.balanceInr > 0);
+  const owedInr = owing.reduce((s, r) => s + r.balanceInr, 0);
+  const testsSoon = board.alerts.testsSoon.length;
   const rows = students
     .filter((r) => inStudentView(view, r) && (!expiryOnly || expiring.has(r.student.id)) && matchesSearch(q, r.student.name, r.student.phone, r.student.email))
     .sort((a, b) => (view === "dues" ? b.balanceInr - a.balanceInr : 0));
@@ -48,6 +54,16 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     <AdminShell title="Students">
       <div className="flex flex-col gap-6">
         <Notice error={first(sp.error)} />
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard label="Active learners" value={activeCount} hint={`${openLeads} enquiries`} />
+          <Link href="/admin/students?status=dues" className="rounded-2xl focus-visible:ring-2 focus-visible:ring-ring">
+            <StatCard label="Outstanding dues" value={formatInr(owedInr)} hint={`${owing.length} learners`} className="h-full" />
+          </Link>
+          <Link href="/admin/students?expiry=1" className="rounded-2xl focus-visible:ring-2 focus-visible:ring-ring">
+            <StatCard label="Licences expiring in 30 days" value={expiring.size} hint={`${testsSoon} tests this week`} className="h-full" />
+          </Link>
+        </div>
 
         <Toolbar
           actions={

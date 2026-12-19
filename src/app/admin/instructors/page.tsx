@@ -11,10 +11,12 @@ import { LeaveForm } from "@/features/admin/instructors/leave-form";
 import { LeaveList } from "@/features/admin/instructors/leave-list";
 import { listInstructors, upcomingLeave } from "@/features/admin/instructors/queries";
 import { matchesSearch, pick } from "@/features/admin/list";
+import { listPayouts } from "@/features/admin/payroll/queries";
 
-import { Empty, FilterChips, recordPage, SearchForm, Section, Toolbar } from "@/features/admin/ui";
+import { Empty, FilterChips, recordPage, SearchForm, Section, StatCard, Toolbar } from "@/features/admin/ui";
 import { Modal } from "@/features/admin/ui/modal";
 
+import { formatInr } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
 import { ymd } from "@/server/scheduling/rules";
 
@@ -27,11 +29,14 @@ export default async function InstructorsPage({ searchParams }: { searchParams: 
   const q = pick(sp.q);
   const view = (["active", "leave", "inactive", "all"] as const).find((v) => v === pick(sp.status)) ?? "active";
   const today = ymd(new Date());
-  const [all, leave, schedule] = await Promise.all([listInstructors(), upcomingLeave(today), getDaySchedule(new Date())]);
+  const [all, leave, schedule, payouts] = await Promise.all([listInstructors(), upcomingLeave(today), getDaySchedule(new Date()), listPayouts()]);
 
   const active = all.filter((r) => r.instructor.active);
   const onLeaveToday = leave.filter((l) => l.leave.fromDate <= today && l.leave.toDate >= today);
   const free = openings(new Date(),schedule);
+  const hoursThisMonth = Math.round(all.reduce((s, r) => s + r.hoursThisMonth, 0) * 10) / 10;
+  const awaiting = payouts.filter((p) => !p.paidAt);
+  const awaitingInr = awaiting.reduce((s, p) => s + p.amountInr, 0);
   const back = encodeURIComponent(`/admin/instructors?status=${view}&q=${encodeURIComponent(q ?? "")}&page=${Number(pick(sp.page)) || 1}`);
   const onLeaveIds = new Set(onLeaveToday.map((l) => l.leave.instructorId));
   const inView = (r: (typeof all)[number]) =>
@@ -50,6 +55,15 @@ export default async function InstructorsPage({ searchParams }: { searchParams: 
   return (
     <AdminShell title="Instructors">
       <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard label="Instructors" value={active.length} hint={`active of ${all.length}`} />
+          <StatCard label="On leave today" value={onLeaveToday.length} hint={onLeaveToday.length ? onLeaveToday.map((l) => l.instructorName).join(", ") : "Everyone is in"} />
+          <StatCard
+            label="Hours taught this month"
+            value={hoursThisMonth}
+            hint={awaiting.length ? `${formatInr(awaitingInr)} payroll awaiting payment` : "No payroll awaiting payment"}
+          />
+        </div>
         <Toolbar
           actions={
             <>
