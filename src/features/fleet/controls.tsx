@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CarFront, ScanLine, Bike, X } from "lucide-react";
+import Link from "next/link";
+import { EllipsisVertical, CarFront, ScanLine, Bike, X } from "lucide-react";
 import { Scanner } from "./scanner";
 import { run } from "./actions";
 import type { Command, Fleet } from "./store";
@@ -54,12 +55,12 @@ export function FleetPanel({fleet,blocked}:{fleet:Fleet;blocked:boolean}) {
   const car = cars.find(c=>c.mine);
   const [busy,start] = useTransition();
   const [error,setError] = useState("");
+  const [menu,setMenu] = useState("");
   const repair = car?.label==="In repair";
   const onboard = riders.filter(r=>r.confirmed).length;
   function change(cmd:Command) {
     if (!car) return;
     if (cmd==="cancel" && !confirm(repair ? "Cancel assignment? The vehicle stays in repair until cleared by an admin." : "Release this vehicle and dismiss pending check-ins?")) return;
-    if (cmd==="road" && !confirm("Confirm repairs are complete and this vehicle can return to the road.")) return;
     start(async()=>setError(await run(cmd,car.id,car.since)));
   }
   return <section className="space-y-4">
@@ -68,7 +69,7 @@ export function FleetPanel({fleet,blocked}:{fleet:Fleet;blocked:boolean}) {
       <h2 className="mt-1 text-xl font-semibold">{car.name}</h2>
       <p className="text-sm">{car.reg} · {onboard}/{car.capacity} students on board</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <button className={primary} disabled={busy||blocked||!!onboard} onClick={()=>change(repair?"road":"repair")}>{repair?"Back on road":"Mark in repair"}</button>
+        <Link className={primary} href={"/instructor/vehicle?id="+car.id+"&kind=Vehicle%20remarks"}>Report issue</Link>
         <button className={secondary} disabled={busy||blocked||!!onboard} onClick={()=>change("cancel")}>Cancel assignment</button>
       </div>
       {(blocked||!!onboard) && <p className="mt-2 text-xs">End driving and drop off students before changing the vehicle.</p>}
@@ -76,10 +77,18 @@ export function FleetPanel({fleet,blocked}:{fleet:Fleet;blocked:boolean}) {
     {error && <p role="alert">{error}</p>}
     <h2 className="flex justify-between font-semibold">School fleet <span className="text-sm font-normal">{cars.filter(c=>c.label==="Available").length} of {cars.length} available</span></h2>
     <ul className="divide-y rounded-2xl border bg-card">
-      {cars.map(c=><li key={c.id} className="flex items-center gap-3 p-4">
+      {cars.map(c=><li key={c.id} className="px-3">
+        <div className="flex items-center">
+        <Link href={"/instructor/vehicle?id="+c.id} className="flex min-w-0 flex-1 items-center gap-2 py-4 hover:text-primary">
         <span className="rounded-xl bg-muted p-2">{c.type==="car"?<CarFront/>:<Bike/>}</span>
         <div className="flex-1 text-sm font-semibold">{c.name}<div className="text-xs font-normal text-muted-foreground">{c.reg}</div></div>
         <span className={"rounded-full px-2.5 py-1 text-xs font-medium "+(c.label==="Available"?"bg-green-100 text-green-900":c.label==="On road"?"bg-blue-100 text-blue-900":"bg-orange-100 text-orange-900")}>{c.label}</span>
+        </Link>
+        <button aria-label={"Options for "+c.name} aria-expanded={menu===c.id} onClick={()=>setMenu(menu===c.id?"":c.id)} className="grid size-11 place-items-center rounded-full hover:bg-muted"><EllipsisVertical size={19}/></button>
+        </div>
+        {menu===c.id && <div className="mb-3 grid divide-y rounded-xl bg-muted px-4 text-sm">
+          {["Fuel expense","Maintenance expense","Vehicle remarks"].map(k=><Link key={k} className="py-3 hover:text-primary" href={"/instructor/vehicle?id="+c.id+"&kind="+encodeURIComponent(k)}>{k==="Fuel expense"?"Add fuel expense":k}</Link>)}
+        </div>}
       </li>)}
     </ul>
   </section>;

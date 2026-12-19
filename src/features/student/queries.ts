@@ -19,7 +19,7 @@ export async function getStudentDashboard(studentId: string) {
 
   const mine = await db
     .select({
-      id: lessons.id,
+      id: lessons.id, stops: lessons.stops,
       startsAt: lessons.startsAt,
       durationMinutes: lessons.durationMinutes,
       status: lessons.status,

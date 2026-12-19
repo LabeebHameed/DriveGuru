@@ -11,7 +11,7 @@ export async function getTodaysLessons(instructorId: string) {
 
   return db
     .select({
-      id: lessons.id,
+      id: lessons.id, stops: lessons.stops,
       startsAt: lessons.startsAt,
       durationMinutes: lessons.durationMinutes,
       status: lessons.status,

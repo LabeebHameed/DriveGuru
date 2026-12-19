@@ -11,14 +11,13 @@ export async function fleetFor(sub: string) {
   const riders = await db.select({ id:p.lesson, name:users.name, confirmed:p.confirmed, driving:p.driving,
     finished:p.finished, minutes:l.durationMinutes }).from(p).innerJoin(v,eq(v.id,p.vehicle))
     .innerJoin(users,eq(users.id,p.student)).innerJoin(l,eq(l.id,p.lesson))
-    .innerJoin(enrollments,eq(l.enrollmentId,enrollments.id)).innerJoin(courses,eq(courses.id,enrollments.courseId))
     .where(eq(v.instructor,sub));
   return { riders, cars: fleet.map(c => ({ id:c.id, type:c.type, name:c.name, reg:c.regNumber, capacity:c.capacity,
     mine:c.instructor===sub, since:c.instructor===sub ? c.assigned?.toISOString() : undefined,
     label:c.status==="in_service" ? "In repair" : c.instructor ? "On road" : "Available" })) };
 }
 export type Fleet = Awaited<ReturnType<typeof fleetFor>>;
-export type Command = "scan"|"repair"|"road"|"cancel"|"release"|"rotate"|"clear"|"confirm"|"reject"|"start"|"finish"|"drop";
+export type Command = "scan"|"cancel"|"release"|"rotate"|"clear"|"confirm"|"reject"|"start"|"finish"|"drop";
 
 export async function operate(role:Role, sub:string, action:Command, id:string, since?:string, lesson?:string, expectedVehicle?:string) {
   const scan = action==="scan";
@@ -67,17 +66,13 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
     }
     const override = role==="admin" && action==="release";
     if (!override && (role!=="instructor" || car.instructor!==sub)) return "Not your assignment.";
-    if (override || action==="cancel" || action==="repair") {
+    if (override || action==="cancel") {
       if (!override && onboard) return "End driving and drop off all students first.";
       await tx.delete(p).where(eq(p.vehicle,car.id));
-      if (action==="repair") await tx.update(v).set({status:"in_service"}).where(key);
-      else await tx.update(v).set({instructor:null,assigned:null}).where(key);
+      await tx.update(v).set({instructor:null,assigned:null}).where(key);
       return "";
     }
-    if (action==="road") {
-      await tx.update(v).set({status:"available"}).where(key);
-      return "";
-    }
+
     const rider = riders.find(r=>r.lesson===lesson);
     if (!rider || repair) return "Check-in no longer available.";
     const match = eq(p.lesson,rider.lesson);

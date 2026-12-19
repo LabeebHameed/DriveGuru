@@ -1,5 +1,7 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { RouteMap, type Stops } from "@/features/fleet/route-map";
 import { useEffect, useRef, useState } from "react";
 import { CarFront, CircleUserRound, House, Timer, X } from "lucide-react";
 import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
@@ -9,8 +11,8 @@ import { Logo } from "@/components/logo";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { logout } from "@/app/login/actions";
 
-const tabs = [["Home", House], ["Session", Timer], ["Vehicle", CarFront], ["Profile", CircleUserRound]] as const;
-type Lesson = { id: string; name: string; vehicleType: string; type: string; status: string; minutes: number; time: string };
+const tabs = [["Home", House], ["Vehicle", CarFront], ["Profile", CircleUserRound]] as const;
+type Lesson = { stops: Stops | null; id: string; name: string; vehicleType: string; type: string; status: string; minutes: number; time: string };
 
 export function Home({ profile, date, lessons, fleet, attendance }: {
   profile: { name: string; email: string };
@@ -19,7 +21,8 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
   fleet: Fleet;
   attendance: (id: string, absent: boolean) => Promise<boolean>;
 }) {
-  const [tab, setTab] = useState("Home");
+  const params = useSearchParams();
+  const [tab, setTab] = useState(params.get("tab")==="vehicle"?"Vehicle":"Home");
   const [selected, setSelected] = useState("");
   const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +47,8 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
     if (r) return r.finished?"Finished":r.driving?"Driving":r.confirmed?"Picked up":"Confirm pickup";
     return s.status==="scheduled"?"Waiting":s.status==="no_show"?"Absent":s.status;
   }
+  const remaining = rows.reduce((total, row) =>
+    total + (["Waiting","Confirm pickup","Picked up"].includes(status(row)) ? row.minutes : 0), 0);
   const current = rows.find(s => s.id === selected);
   const missing = current?.status === "no_show";
   const state = current && status(current);
@@ -100,9 +105,10 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
             <button disabled={busy} onClick={()=>manage("drop",r.id)}>Mark dropped off</button></>}
         </div>)}
         {tab === "Home" && <>
+          <RouteMap entries={rows.flatMap((s,i) => s.stops && status(s)!=="Absent" ? [{...s.stops, number:i+1, name:s.name}] : [])}/>
           <div className="mt-2 mb-2 flex items-center justify-between">
             <h2 className="text-lg font-semibold">Students</h2>
-            <span className="text-xs text-muted-foreground">Today’s lessons · IST</span>
+            <button className="flex items-center gap-1 py-2 text-xs font-medium text-primary" onClick={()=>document.getElementById("sessions")?.scrollIntoView()}><Timer size={15}/> Sessions ({rows.length}) ↓</button>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             {rows.map((s, i) => (
@@ -117,12 +123,27 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
               </button>
             ))}
           </div>
+          <section id="sessions" className="mt-5 scroll-mt-3" aria-labelledby="schedule-title">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 id="schedule-title" className="text-lg font-semibold">Today’s sessions</h2>
+              {rows.length > 0 && <span className="text-xs text-muted-foreground">{remaining} min queued</span>}
+            </div>
+            {!rows.length ? <p>No lessons today.</p> : <ol className="divide-y rounded-2xl border bg-card">
+              {rows.map((s, i) => (
+                <li key={s.id}>
+                  <button onClick={() => open(i)} className="flex w-full items-center gap-3 px-3 py-3 text-left text-sm hover:bg-primary/5">
+                    <span className="w-16 shrink-0 font-medium tabular-nums">{s.time}</span>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate font-semibold">{s.name}</strong>
+                      <span className="text-xs text-muted-foreground">{s.type} · {s.minutes} min</span>
+                    </span>
+                    <span className="text-xs font-medium text-primary">{status(s)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>}
+          </section>
         </>}
-        {tab === "Session" && rows.map((s, i) =>
-          <button key={s.id} onClick={() => open(i)} className="mb-2 flex w-full justify-between rounded-xl border bg-card p-4 text-left text-sm">
-            <span>{s.name} · {s.minutes} min<br/>{s.time}</span>{status(s)}
-          </button>)}
-        {!rows.length && (tab === "Session" || tab === "Home") && <p>No lessons today.</p>}
         {tab==="Vehicle" && <FleetPanel fleet={fleet} blocked={false}/>}
         {tab === "Profile" && <form action={logout} className="rounded-xl border bg-card p-5">
           <strong>{profile.name}</strong><p>{profile.email}</p><button className="mt-5 font-medium text-primary">Sign out</button>
@@ -130,7 +151,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
       </main>
       <nav className="fixed z-10 inset-x-0 bottom-0 mx-auto flex max-w-md rounded-t-2xl border bg-card shadow-[0_-4px_20px_#0000000a] pb-[env(safe-area-inset-bottom)]">
         {tabs.map(([name, Icon]) => <button key={name} aria-current={name === tab ? "page" : undefined}
-          onClick={() => setTab(name)} className="flex flex-1 flex-col items-center gap-1 py-2 text-xs font-medium text-muted-foreground aria-current:text-primary">
+          onClick={() => { setTab(name); window.scrollTo(0,0); }} className="flex flex-1 flex-col items-center gap-1 py-2 text-xs font-medium text-muted-foreground aria-current:text-primary">
           <span className={name === tab ? "rounded-full bg-primary/10 px-4 py-1" : "py-1"}><Icon size={21}/></span>{name}
         </button>)}
       </nav>
@@ -157,6 +178,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
             {(state === "Picked up" || state === "Finished") && <button onClick={() => change("Dropped off")}>Mark dropped off</button>}
           </div>
           {details && <div className="mb-3 rounded-xl bg-muted p-3 text-sm">
+            {current.stops && <p>Pickup · {current.stops.label}</p>}
             <p>Vehicle · {vehicle?.reg ?? "Unassigned"}</p>
             <p>Course vehicle · {current.vehicleType === "car" ? "Car" : "Two-wheeler"}</p>
             <p>Status · {state}</p>

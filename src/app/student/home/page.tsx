@@ -1,10 +1,10 @@
 import { Reschedule } from "../reschedule";
 import Link from "next/link";
-import { MapPin, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { getStudentDashboard } from "@/features/student/queries";
 import { lessonTime } from "@/features/student/report";
 import { requireRole } from "@/server/auth/session";
-import { RouteMap } from "./route-map";
+import { LessonStops } from "./stops";
 import { CarModel } from "./car-model";
 
 export const metadata = { title: "My course" };
@@ -40,10 +40,7 @@ export default async function Home() {
           {!pickup && ride?.lesson !== next.id && next.startsAt > new Date() && <Reschedule lesson={next} />}
         </div>
         <div className="grid gap-5 sm:grid-cols-[3fr_2fr]">
-          {pickup && pickup.route.length >= 2 ? <RouteMap {...pickup} /> :
-            <div className="grid min-h-36 place-content-center justify-items-center gap-2 rounded-xl bg-accent-tint p-4 text-center text-sm text-primary">
-              <MapPin /> {assigned ? "Check the registration before boarding. Your instructor will send a pickup request." : "Waiting for your instructor to select a vehicle."}
-            </div>}
+          <LessonStops key={next.id} id={next.id} stops={next.stops} locked={!!pickup || ride?.lesson===next.id}/>
           <div className="flex flex-col justify-center gap-3">
             {assigned && data.vehicleType === "car" && <CarModel />}
             <dl className="grid divide-y">
