@@ -1,3 +1,4 @@
+import { Practice } from "./practice";
 import { BookOpen, Flag } from "lucide-react";
 import { getLicenceRecord } from "@/features/student/licence";
 import { getStudentDashboard } from "@/features/student/queries";
@@ -37,6 +38,7 @@ export default async function Tests() {
       {course && <p className="text-sm text-primary">{course.courseName}</p>}
       <h1 className="text-3xl font-semibold tracking-tight">My tests</h1>
     </div>
+    <Practice />
     {!record || !status ? <p className="rounded-2xl bg-card p-5">No test details recorded yet. Contact the school for your learner’s or final test schedule.</p> : <>
       <section className="rounded-2xl bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
