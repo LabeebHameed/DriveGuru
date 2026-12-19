@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { courses, enrollments, instructorLeave, lessons, users, vehicles } from "@/db/schema";
+import { routeAwareSlots } from "@/server/routing/place-lesson";
 import { lessonMinutesFor, ymd, type Shift } from "./rules";
 import { computeFreeSlots, parseYmd, type FreeSlot } from "./slot-grid";
 
@@ -29,6 +30,7 @@ export async function freeSlots(q: FreeSlotsQuery): Promise<FreeSlot[]> {
   let wantsFemale = q.wantsFemaleInstructor ?? false;
   let preferredInstructorId: string | null = null;
   let preferredVehicleId: string | null = null;
+  let learner: { id: string; pickup: { lat: number; lng: number } | null; hasPickup: boolean } | null = null;
   if (q.enrollmentId) {
     const [e] = await db
       .select({ enrollment: enrollments, course: courses })
@@ -41,6 +43,37 @@ export async function freeSlots(q: FreeSlotsQuery): Promise<FreeSlot[]> {
     wantsFemale = q.wantsFemaleInstructor ?? e.enrollment.wantsFemaleInstructor;
     preferredInstructorId = e.enrollment.instructorId;
     preferredVehicleId = e.enrollment.vehicleId;
+    const { pickupLat, pickupLng, pickupAddress } = e.enrollment;
+    learner = {
+      id: e.enrollment.studentId,
+      pickup: pickupLat != null && pickupLng != null ? { lat: pickupLat, lng: pickupLng } : null,
+      hasPickup: pickupLat != null || (pickupAddress ?? "").trim() !== "",
+    };
+  }
+
+  // A car lesson with a pickup can only start where a route can take it: the next turn of a route, or a new route on a spare car.
+  if (vehicleType === "car" && (!learner || learner.hasPickup)) {
+    const slots = await routeAwareSlots({
+      day,
+      durationMinutes,
+      pickup: learner?.pickup ?? null,
+      learnerId: learner?.id,
+      preferredInstructorId,
+    });
+    const female = wantsFemale
+      ? new Set((await db.select({ id: users.id }).from(users).where(and(eq(users.role, "instructor"), eq(users.gender, "female")))).map((u) => u.id))
+      : null;
+    return slots
+      .filter((s) => !female || female.has(s.instructorId))
+      .map((s) => ({
+        startsAt: s.startsAt,
+        durationMinutes: s.durationMinutes,
+        instructorId: s.instructorId,
+        instructorName: s.instructorName,
+        vehicleId: s.vehicleId,
+        ...(s.routeId ? { route: { id: s.routeId, car: s.carName, ridersBefore: s.ridersBefore } } : { newRoute: true as const }),
+        label: s.label,
+      }));
   }
 
   const dayEnd = new Date(day);

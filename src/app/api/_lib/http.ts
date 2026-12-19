@@ -24,10 +24,11 @@ export function readQuery<S extends z.ZodType>(req: Request, schema: S): z.infer
   return parsed.success ? parsed.data : jsonError("Invalid query.", 400, { issues: issues(parsed.error) });
 }
 
-/** A failed booking/move/cancel as JSON: 409 when it is a scheduling conflict, 400 otherwise. */
+/** A failed booking/move/cancel as JSON: 409 when it is a scheduling conflict (or no route can take the time), 400 otherwise. */
 export function lessonFailure(result: Extract<LessonResult, { ok: false }>) {
-  return jsonError(result.error, result.conflicts.length ? 409 : 400, {
+  return jsonError(result.error, result.conflicts.length || result.next ? 409 : 400, {
     conflicts: result.conflicts.map((c) => ({ kind: c.kind, message: conflictMessage[c.kind] })),
+    ...(result.next ? { nextTimes: result.next.map((n) => ({ startsAt: n.startsAt.toISOString(), label: n.label })) } : {}),
   });
 }
 

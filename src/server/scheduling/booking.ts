@@ -5,6 +5,7 @@ import { courses, enrollments, lessons, users, vehicles } from "@/db/schema";
 import { formatDateTime } from "@/lib/format";
 import { createInvoice } from "@/server/billing/invoices";
 import { notify } from "@/server/notify";
+import { closeGap, hasPickupPoint, placeCarLesson, placeScooterLesson, type NextTime } from "@/server/routing/place-lesson";
 import { conflictMessage, findConflicts, type Conflict } from "./conflicts";
 import { decideLessonKind } from "./lesson-kind";
 import { isLateCancel } from "./rules";
@@ -12,9 +13,9 @@ import { isLateCancel } from "./rules";
 export type LessonRow = typeof lessons.$inferSelect;
 type LessonKind = LessonRow["kind"];
 
-export type LessonResult = { ok: true; lesson: LessonRow; invoiceId?: string } | { ok: false; error: string; conflicts: Conflict[] };
+export type LessonResult = { ok: true; lesson: LessonRow; invoiceId?: string } | { ok: false; error: string; conflicts: Conflict[]; next?: NextTime[] };
 
-const fail = (error: string, conflicts: Conflict[] = []): LessonResult => ({ ok: false, error, conflicts });
+const fail = (error: string, conflicts: Conflict[] = [], next?: NextTime[]): LessonResult => ({ ok: false, error, conflicts, ...(next ? { next } : {}) });
 const conflictError = (conflicts: Conflict[]) => [...new Set(conflicts.map((c) => conflictMessage[c.kind]))].join(" ");
 
 export type BookInput = {
@@ -60,25 +61,60 @@ export async function bookLesson(input: BookInput): Promise<LessonResult> {
   const { enrollment, course } = row;
   if (enrollment.status !== "active") return fail("This enrollment is not active.");
 
-  const instructorId = input.instructorId ?? enrollment.instructorId;
+  const explicitKind = input.kind && input.kind !== "course" ? input.kind : null;
+  const needsVehicle = explicitKind !== "theory" && explicitKind !== "simulator";
+  const durationMinutes = course.lessonMinutes;
+  const pickupAddress = input.pickupAddress ?? enrollment.pickupAddress ?? null;
+  const pickup = enrollment.pickupLat != null && enrollment.pickupLng != null ? { lat: enrollment.pickupLat, lng: enrollment.pickupLng } : null;
+
+  const wantedInstructor = input.instructorId ?? enrollment.instructorId;
+  let instructorId = wantedInstructor;
+  let vehicleId = input.vehicleId ?? enrollment.vehicleId ?? null;
+  let routeId: string | null = null;
+
+  // A car lesson with a pickup joins a route (or starts one); a scooter lesson takes a running scooter at the school.
+  const onRoute = needsVehicle && course.vehicleType === "car" && hasPickupPoint({ pickupAddress, pickupLat: pickup?.lat });
+  if (onRoute) {
+    if (input.vehicleId) {
+      const [vehicle] = await db.select({ type: vehicles.type }).from(vehicles).where(eq(vehicles.id, input.vehicleId));
+      if (!vehicle) return fail("Vehicle not found.");
+      if (vehicle.type !== course.vehicleType) return fail("That vehicle does not match the course.");
+    }
+    const placed = await placeCarLesson({
+      startsAt: input.startsAt,
+      durationMinutes,
+      pickup,
+      learnerId: enrollment.studentId,
+      instructorId: input.instructorId,
+      vehicleId: input.vehicleId,
+      preferredInstructorId: enrollment.instructorId,
+    });
+    if (!placed.ok) return fail(placed.error, placed.conflicts, placed.next);
+    instructorId = placed.instructorId;
+    vehicleId = placed.vehicleId;
+    routeId = placed.routeId;
+  } else {
+    if (!instructorId) return fail("Pick an instructor.");
+    if (vehicleId) {
+      const [vehicle] = await db.select({ type: vehicles.type }).from(vehicles).where(eq(vehicles.id, vehicleId));
+      if (!vehicle) return fail("Vehicle not found.");
+      if (vehicle.type !== course.vehicleType) return fail("That vehicle does not match the course.");
+    } else if (needsVehicle && course.vehicleType === "car") {
+      return fail("Pick a vehicle.");
+    }
+  }
   if (!instructorId) return fail("Pick an instructor.");
   const [instructor] = await db.select({ role: users.role, active: users.active }).from(users).where(eq(users.id, instructorId));
   if (!instructor || instructor.role !== "instructor" || !instructor.active) return fail("That instructor is not available.");
 
-  const explicitKind = input.kind && input.kind !== "course" ? input.kind : null;
-  const needsVehicle = explicitKind !== "theory" && explicitKind !== "simulator";
-  const vehicleId = input.vehicleId ?? enrollment.vehicleId ?? null;
-  if (vehicleId) {
-    const [vehicle] = await db.select({ type: vehicles.type }).from(vehicles).where(eq(vehicles.id, vehicleId));
-    if (!vehicle) return fail("Vehicle not found.");
-    if (vehicle.type !== course.vehicleType) return fail("That vehicle does not match the course.");
-  } else if (needsVehicle) {
-    return fail("Pick a vehicle.");
+  if (!onRoute && needsVehicle && course.vehicleType === "two_wheeler") {
+    const scooter = await placeScooterLesson({ startsAt: input.startsAt, durationMinutes, instructorId, vehicleId });
+    if (!scooter.ok) return fail(scooter.error, scooter.conflicts);
+    vehicleId = scooter.vehicleId;
+  } else if (!onRoute) {
+    const conflicts = await findConflicts({ startsAt: input.startsAt, durationMinutes, instructorId, vehicleId });
+    if (conflicts.length) return fail(conflictError(conflicts), conflicts);
   }
-
-  const durationMinutes = course.lessonMinutes;
-  const conflicts = await findConflicts({ startsAt: input.startsAt, durationMinutes, instructorId, vehicleId });
-  if (conflicts.length) return fail(conflictError(conflicts), conflicts);
 
   const decision = explicitKind ? null : decideLessonKind(course, await usedLessons(enrollment.id));
   const [lesson] = await db
@@ -87,10 +123,13 @@ export async function bookLesson(input: BookInput): Promise<LessonResult> {
       enrollmentId: enrollment.id,
       instructorId,
       vehicleId,
+      routeId,
       kind: explicitKind ?? decision!.kind,
       startsAt: input.startsAt,
       durationMinutes,
-      pickupAddress: input.pickupAddress ?? enrollment.pickupAddress ?? null,
+      pickupAddress,
+      pickupLat: enrollment.pickupLat,
+      pickupLng: enrollment.pickupLng,
       priceInr: decision?.priceInr ?? null,
     })
     .returning();
@@ -140,8 +179,9 @@ export async function moveLesson(lessonId: string, startsAt: Date, instructorId?
   if (lesson.status !== "scheduled") return fail("Only scheduled lessons can be moved.");
 
   const db = await getDb();
-  const nextInstructor = instructorId ?? lesson.instructorId;
-  const nextVehicle = vehicleId ?? lesson.vehicleId;
+  let nextInstructor = instructorId ?? lesson.instructorId;
+  let nextVehicle = vehicleId ?? lesson.vehicleId;
+  let nextRoute: string | null = lesson.routeId;
   if (nextInstructor !== lesson.instructorId) {
     const [i] = await db.select({ role: users.role, active: users.active }).from(users).where(eq(users.id, nextInstructor));
     if (!i || i.role !== "instructor" || !i.active) return fail("That instructor is not available.");
@@ -151,20 +191,45 @@ export async function moveLesson(lessonId: string, startsAt: Date, instructorId?
     if (!v || v.type !== row.vehicleType) return fail("That vehicle does not match the course.");
   }
 
-  const conflicts = await findConflicts({
-    startsAt,
-    durationMinutes: lesson.durationMinutes,
-    instructorId: nextInstructor,
-    vehicleId: nextVehicle,
-    excludeLessonId: lesson.id,
-  });
-  if (conflicts.length) return fail(conflictError(conflicts), conflicts);
+  const carOnRoute = row.vehicleType === "car" && ["course", "extra", "refresher", "trial"].includes(lesson.kind) && (lesson.routeId !== null || hasPickupPoint(lesson));
+  if (carOnRoute) {
+    // A moved car lesson is placed again: it joins the route whose next turn is the new time, or starts a new one.
+    const placed = await placeCarLesson({
+      startsAt,
+      durationMinutes: lesson.durationMinutes,
+      pickup: lesson.pickupLat != null && lesson.pickupLng != null ? { lat: lesson.pickupLat, lng: lesson.pickupLng } : null,
+      learnerId: row.studentId,
+      instructorId,
+      vehicleId,
+      preferredInstructorId: lesson.instructorId,
+      excludeLessonId: lesson.id,
+    });
+    if (!placed.ok) return fail(placed.error, placed.conflicts, placed.next);
+    nextInstructor = placed.instructorId;
+    nextVehicle = placed.vehicleId;
+    nextRoute = placed.routeId;
+  } else if (row.vehicleType === "two_wheeler" && ["course", "extra", "refresher", "trial"].includes(lesson.kind)) {
+    const scooter = await placeScooterLesson({ startsAt, durationMinutes: lesson.durationMinutes, instructorId: nextInstructor, vehicleId: nextVehicle, excludeLessonId: lesson.id });
+    if (!scooter.ok) return fail(scooter.error, scooter.conflicts);
+    nextVehicle = scooter.vehicleId;
+  } else {
+    const conflicts = await findConflicts({
+      startsAt,
+      durationMinutes: lesson.durationMinutes,
+      instructorId: nextInstructor,
+      vehicleId: nextVehicle,
+      excludeLessonId: lesson.id,
+    });
+    if (conflicts.length) return fail(conflictError(conflicts), conflicts);
+  }
 
   const [updated] = await db
     .update(lessons)
-    .set({ startsAt, instructorId: nextInstructor, vehicleId: nextVehicle, reminderSentAt: null })
+    .set({ startsAt, instructorId: nextInstructor, vehicleId: nextVehicle, routeId: nextRoute, reminderSentAt: null })
     .where(eq(lessons.id, lesson.id))
     .returning();
+  // Leaving a planned route closes the gap it left (staying on the same route keeps the other turns where they are).
+  if (lesson.routeId && lesson.routeId !== nextRoute) await closeGap(lesson.routeId, lesson);
   await tell(updated!, row.studentId, { kind: "lesson_moved", title: "Lesson moved", body: `Your lesson is now on ${formatDateTime(startsAt)}.` });
   if (nextInstructor !== lesson.instructorId) {
     await notify(lesson.instructorId, { kind: "lesson_moved", title: "Lesson moved", body: `A lesson on ${formatDateTime(lesson.startsAt)} was reassigned.`, href: "/instructor" });
@@ -185,6 +250,7 @@ export async function cancelLesson(lessonId: string, by: "student" | "instructor
 
   const db = await getDb();
   const [updated] = await db.update(lessons).set({ status: "cancelled", cancelledAt: now, lateCancel }).where(eq(lessons.id, lessonId)).returning();
+  await closeGap(row.lesson.routeId, row.lesson, now);
   await tell(updated!, row.studentId, {
     kind: "lesson_cancelled",
     title: "Lesson cancelled",
@@ -199,6 +265,7 @@ async function finish(lessonId: string, status: "completed" | "no_show"): Promis
   if (row.lesson.status !== "scheduled") return fail("Only scheduled lessons can be updated.");
   const db = await getDb();
   const [updated] = await db.update(lessons).set({ status }).where(eq(lessons.id, lessonId)).returning();
+  if (status === "no_show") await closeGap(row.lesson.routeId, row.lesson);
   await tell(updated!, row.studentId, {
     kind: "general",
     title: status === "completed" ? "Lesson completed" : "Lesson missed",

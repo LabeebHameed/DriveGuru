@@ -1,10 +1,35 @@
-import { boolean, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { enrollments } from "./courses";
 import { users } from "./users";
 import { vehicles } from "./vehicles";
 
 export const lessonStatusEnum = pgEnum("lesson_status", ["scheduled", "completed", "cancelled", "no_show"]);
 export const lessonKindEnum = pgEnum("lesson_kind", ["trial", "course", "extra", "refresher", "simulator", "theory", "test_day"]);
+
+/** Where a lesson is on today's route: pending -> en_route -> boarded (picked up) -> driving -> driven -> done (dropped), or skipped. */
+export const stopStatusEnum = pgEnum("stop_status", ["pending", "en_route", "boarded", "driving", "driven", "done", "skipped"]);
+
+export const routeStatusEnum = pgEnum("route_status", ["planned", "active", "finished", "cancelled"]);
+export const routeShiftEnum = pgEnum("route_shift", ["morning", "evening"]);
+
+/**
+ * A car's run for one shift of one day: the drive turns (lessons) of its learners, in one car. The route belongs to the car;
+ * the instructor who scans the car's QR takes it over (`plannedInstructorId` is only a suggestion).
+ */
+export const routes = pgTable(
+  "routes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** YYYY-MM-DD, local. */
+    date: text("date").notNull(),
+    shift: routeShiftEnum("shift").notNull(),
+    vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
+    plannedInstructorId: uuid("planned_instructor_id").references(() => users.id),
+    status: routeStatusEnum("status").notNull().default("planned"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("routes_vehicle_date_shift_uq").on(t.vehicleId, t.date, t.shift)],
+);
 
 export const lessons = pgTable("lessons", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -19,6 +44,23 @@ export const lessons = pgTable("lessons", {
   durationMinutes: integer("duration_minutes").notNull(),
   status: lessonStatusEnum("status").notNull().default("scheduled"),
   pickupAddress: text("pickup_address"),
+  /** Copied from the enrollment (or lead) when booked. */
+  pickupLat: doublePrecision("pickup_lat"),
+  pickupLng: doublePrecision("pickup_lng"),
+  /** The route (car + date + shift) this drive turn is on; null for lessons that are not on a route. */
+  routeId: uuid("route_id").references((): AnyPgColumn => routes.id),
+  /** The route this lesson was moved off when its car stopped running (shows under "Moved" / "Needs a new slot"). */
+  movedFromRouteId: uuid("moved_from_route_id").references((): AnyPgColumn => routes.id),
+  /** No car could take this lesson after a re-plan: it needs a new slot. */
+  needsRebooking: boolean("needs_rebooking").notNull().default(false),
+  /** Admin override of the stop order on a route (null = order by start time). */
+  routeOrder: integer("route_order"),
+  stopStatus: stopStatusEnum("stop_status").notNull().default("pending"),
+  boardedAt: timestamp("boarded_at", { withTimezone: true }),
+  /** The learner's turn at the wheel: actual drive minutes = end - start. */
+  driveStartedAt: timestamp("drive_started_at", { withTimezone: true }),
+  driveEndedAt: timestamp("drive_ended_at", { withTimezone: true }),
+  droppedAt: timestamp("dropped_at", { withTimezone: true }),
   /** Charged price for extra/refresher lessons (INR, before GST). */
   priceInr: integer("price_inr"),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),

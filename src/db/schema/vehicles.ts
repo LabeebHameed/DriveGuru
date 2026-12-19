@@ -1,4 +1,5 @@
-import { boolean, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { vehicleTypeEnum } from "./enums";
 import { users } from "./users";
 
@@ -20,6 +21,8 @@ export const vehicles = pgTable("vehicles", {
   nextServiceDueOn: text("next_service_due_on"),
   /** Who gets breakdown alerts first (fleet manager / admin). */
   contactUserId: uuid("contact_user_id").references(() => users.id),
+  /** Random 32 bytes (hex). Part of the QR signature: rotating it kills printed stickers. */
+  qrSecret: text("qr_secret").notNull(),
 });
 
 export const vehicleServices = pgTable("vehicle_services", {
@@ -63,3 +66,39 @@ export const fines = pgTable("fines", {
   status: fineStatusEnum("status").notNull().default("unpaid"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** An instructor having a car out (QR checkout) until check-in. */
+export const vehicleAssignments = pgTable(
+  "vehicle_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
+    instructorId: uuid("instructor_id").notNull().references(() => users.id),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    startOdometerKm: integer("start_odometer_km"),
+    endOdometerKm: integer("end_odometer_km"),
+  },
+  (t) => [
+    // One open assignment per car and per instructor.
+    uniqueIndex("vehicle_assignments_open_vehicle").on(t.vehicleId).where(sql`${t.endedAt} is null`),
+    uniqueIndex("vehicle_assignments_open_instructor").on(t.instructorId).where(sql`${t.endedAt} is null`),
+  ],
+);
+
+/** GPS breadcrumbs sent by the instructor's phone while a car is checked out. */
+export const vehiclePositions = pgTable(
+  "vehicle_positions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assignmentId: uuid("assignment_id").notNull().references(() => vehicleAssignments.id),
+    vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    speedKmh: doublePrecision("speed_kmh"),
+    heading: doublePrecision("heading"),
+    accuracyM: doublePrecision("accuracy_m"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("vehicle_positions_vehicle_recorded").on(t.vehicleId, t.recordedAt.desc())],
+);

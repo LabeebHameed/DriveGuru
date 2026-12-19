@@ -1,4 +1,4 @@
-import { boolean, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { courses } from "./courses";
 import { vehicleTypeEnum } from "./enums";
 import { users } from "./users";
@@ -17,6 +17,10 @@ export const leads = pgTable("leads", {
   courseId: uuid("course_id").references(() => courses.id),
   hasLearnerLicence: boolean("has_learner_licence").notNull().default(false),
   pickupAddress: text("pickup_address"),
+  pickupLat: doublePrecision("pickup_lat"),
+  pickupLng: doublePrecision("pickup_lng"),
+  /** Admin ticked "Allow outside service area". */
+  outsideAreaOverride: boolean("outside_area_override").notNull().default(false),
   preferredTime: text("preferred_time"),
   wantsFemaleInstructor: boolean("wants_female_instructor").notNull().default(false),
   notes: text("notes"),

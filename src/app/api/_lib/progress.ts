@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { courses, enrollments, lessonNotes, lessons, licenceCases, practiceTests, users } from "@/db/schema";
 import { lessonsLeft } from "@/features/student/lessons-left";
 import { PRACTICE_PASS_PCT, READY_STREAK } from "@/server/domain/skills";
+import { courseDriveMinutes, todayDriveMinutes } from "@/server/routing/drive-minutes";
 import { passed, readyForTest, summariseSkills } from "./progress-calc";
 
 /** The learner progress payload. Shared by the student app, instructors, admin and the parent view. */
@@ -26,7 +27,16 @@ export async function getStudentProgress(studentId: string) {
   const enrollmentIds = (await db.select({ id: enrollments.id }).from(enrollments).where(eq(enrollments.studentId, studentId))).map((e) => e.id);
   const counted = enrollmentIds.length
     ? await db
-        .select({ status: lessons.status, lateCancel: lessons.lateCancel, enrollmentId: lessons.enrollmentId })
+        .select({
+          status: lessons.status,
+          lateCancel: lessons.lateCancel,
+          enrollmentId: lessons.enrollmentId,
+          kind: lessons.kind,
+          startsAt: lessons.startsAt,
+          durationMinutes: lessons.durationMinutes,
+          driveStartedAt: lessons.driveStartedAt,
+          driveEndedAt: lessons.driveEndedAt,
+        })
         .from(lessons)
         .where(inArray(lessons.enrollmentId, enrollmentIds))
     : [];
@@ -36,6 +46,12 @@ export async function getStudentProgress(studentId: string) {
   const noShows = mine.filter((l) => l.status === "no_show").length;
   const scheduled = mine.filter((l) => l.status === "scheduled").length;
   const left = lessonsLeft(current?.course.lessonCount ?? null, completed + lateCancelled + noShows);
+
+  const todayKey = new Date().toDateString();
+  const driveMinutes = {
+    today: todayDriveMinutes(mine.filter((l) => l.startsAt.toDateString() === todayKey)),
+    course: courseDriveMinutes(mine, { lessonCount: current?.course.lessonCount ?? null, lessonMinutes: current?.course.lessonMinutes ?? 45 }),
+  };
 
   const notes = enrollmentIds.length
     ? await db
@@ -71,6 +87,8 @@ export async function getStudentProgress(studentId: string) {
       scheduled,
       left: left.left,
     },
+    /** Minutes at the wheel: today (booked and logged) and over the course (done of total). */
+    driveMinutes,
     skills: summariseSkills(notes.map((n) => ({ at: n.at, skills: n.skills }))),
     recentNotes: notes.slice(0, 5).map((n) => ({ lessonId: n.lessonId, at: n.at, instructor: n.instructor, overall: n.overall, skills: n.skills, remarks: n.remarks })),
     practiceTests: {

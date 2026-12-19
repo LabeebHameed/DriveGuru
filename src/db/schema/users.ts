@@ -1,4 +1,4 @@
-import { boolean, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["admin", "instructor", "student"]);
 export const genderEnum = pgEnum("gender", ["female", "male", "other"]);
@@ -14,6 +14,9 @@ export const users = pgTable("users", {
   phone: text("phone"),
   gender: genderEnum("gender"),
   address: text("address"),
+  /** Learner's home point (map pin), when known. */
+  homeLat: doublePrecision("home_lat"),
+  homeLng: doublePrecision("home_lng"),
   dateOfBirth: text("date_of_birth"),
   /** Instructors only. */
   shift: shiftEnum("shift"),

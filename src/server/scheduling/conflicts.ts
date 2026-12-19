@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { instructorLeave, lessons, users, vehicles } from "@/db/schema";
+import { isRunning } from "@/server/routing/running";
 import { overlaps, withinSchoolHours, withinShift, ymd, type Shift } from "./rules";
 
 export type SlotCheck = {
@@ -52,8 +53,9 @@ export async function findConflicts(slot: SlotCheck): Promise<Conflict[]> {
   if (leave.length) out.push({ kind: "instructor_on_leave" });
 
   if (slot.vehicleId) {
-    const [v] = await db.select({ status: vehicles.status }).from(vehicles).where(eq(vehicles.id, slot.vehicleId));
-    if (v && v.status !== "available") out.push({ kind: "vehicle_unavailable" });
+    const [v] = await db.select().from(vehicles).where(eq(vehicles.id, slot.vehicleId));
+    // Not running on that day: unavailable status or insurance / PUC / fitness expired.
+    if (v && !isRunning(v, day)) out.push({ kind: "vehicle_unavailable" });
   }
 
   // Candidates on the same day that share the instructor or vehicle.

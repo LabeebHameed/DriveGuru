@@ -1,9 +1,11 @@
 import "server-only";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { enrollments, lessons, users, vehicles } from "@/db/schema";
 import { formatDateTime } from "@/lib/format";
 import { notify } from "@/server/notify";
+import { isRunning } from "@/server/routing/running";
+import { ymd } from "./rules";
 import { findConflicts } from "./conflicts";
 
 export type ReassignResult = { moved: number; unresolved: { lessonId: string; startsAt: Date; student: string }[] };
@@ -86,11 +88,11 @@ export async function reassignVehicle(vehicleId: string, fromDate: Date): Promis
   const [vehicle] = await db.select({ type: vehicles.type }).from(vehicles).where(eq(vehicles.id, vehicleId));
   if (!vehicle) return { moved: 0, unresolved: [] };
 
-  const affected = await scheduledLessons(and(eq(lessons.vehicleId, vehicleId), gte(lessons.startsAt, fromDate)));
-  const replacements = await db
-    .select({ id: vehicles.id, name: vehicles.name })
-    .from(vehicles)
-    .where(and(eq(vehicles.type, vehicle.type), eq(vehicles.status, "available")));
+  // Lessons on a route are re-planned with their route (see `rerouteVehicle`); this moves the ones that are not.
+  const affected = await scheduledLessons(and(eq(lessons.vehicleId, vehicleId), isNull(lessons.routeId), gte(lessons.startsAt, fromDate)));
+  const today = ymd(fromDate);
+  // Only vehicles that are running: available, with insurance, PUC and fitness in date.
+  const replacements = (await db.select().from(vehicles).where(and(eq(vehicles.type, vehicle.type), eq(vehicles.status, "available")))).filter((v) => isRunning(v, today));
 
   const result: ReassignResult = { moved: 0, unresolved: [] };
   for (const row of affected) {

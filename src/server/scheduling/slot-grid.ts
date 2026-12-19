@@ -6,7 +6,18 @@ export const GRID_STEP_MINUTES = 15;
 export type SlotInstructor = { id: string; name: string; shift: Shift | null; onLeave: boolean };
 export type SlotVehicle = { id: string };
 export type BusyLesson = { instructorId: string; vehicleId: string | null; startsAt: Date; durationMinutes: number };
-export type FreeSlot = { startsAt: Date; durationMinutes: number; instructorId: string; instructorName: string; vehicleId: string };
+export type FreeSlot = {
+  startsAt: Date;
+  durationMinutes: number;
+  instructorId: string;
+  instructorName: string;
+  vehicleId: string;
+  /** Car lessons only: the route this time joins ("joins route of N"), or `newRoute` for the first turn of a new route. */
+  route?: { id: string; car: string; ridersBefore: number };
+  newRoute?: true;
+  /** Car lessons only: the car and what the time does, ready to show ("Car 2 · joins route of 3"). */
+  label?: string;
+};
 
 /** "2026-12-21" -> local midnight, or null when malformed / not a real date. */
 export function parseYmd(s: string): Date | null {
