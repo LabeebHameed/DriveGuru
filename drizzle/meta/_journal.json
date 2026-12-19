@@ -8,6 +8,27 @@
       "when": 1797660569868,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797671110351,
+      "tag": "0001_vehicle_pickup",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797674301591,
+      "tag": "0002_vehicle_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797678149245,
+      "tag": "0003_lesson_stops",
+      "breakpoints": true
     }
   ]
 }

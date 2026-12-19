@@ -1,3 +1,5 @@
+import { addDemoStudents } from "./demo-students";
+import { demoFleet } from "./demo-fleet";
 import nextEnv from "@next/env";
 import { hashPassword } from "@/server/auth/password";
 import { getDb } from "./client";
@@ -47,11 +49,7 @@ const [twoWheeler, carLearner] = await db
   ])
   .returning();
 
-await db.insert(vehicles).values([
-  { name: "Activa 125", type: "two_wheeler", regNumber: "KA01AB1234" },
-  { name: "Maruti Swift", type: "car", regNumber: "KA01CD5678" },
-  { name: "Hyundai i10", type: "car", regNumber: "KA01EF9012" },
-]);
+await db.insert(vehicles).values(demoFleet);
 
 const [yasinEnrollment, priyaEnrollment] = await db
   .insert(enrollments)
@@ -81,5 +79,6 @@ await db.insert(lessons).values([
   ...[1, 3].map((d) => lesson(priyaEnrollment!.id, sam!.id, at(d, 8, 30), 30, "scheduled")),
 ]);
 
+await addDemoStudents(db);
 console.log(`seeded (login password for every user: ${SEED_PASSWORD})`);
 process.exit(0);

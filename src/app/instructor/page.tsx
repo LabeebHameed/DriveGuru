@@ -1,41 +1,41 @@
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { MobileShell } from "@/components/shell/mobile-shell";
-import { getTodaysLessons } from "@/features/instructor/queries";
-import { formatTime } from "@/lib/format";
+import { fleetFor } from "@/features/fleet/store";
+import { and, eq, notExists } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { getDb } from "@/db/client";
+import { lessons, users, pickups } from "@/db/schema";
 import { requireRole } from "@/server/auth/session";
+import { schoolBounds } from "@/features/student/report";
+import { getRouteLessons, getTodaysLessons } from "@/features/instructor/queries";
+import { startTime } from "@/features/student/schedule";
+import { Home } from "./home";
 
-export const metadata = { title: "Today" };
-export const dynamic = "force-dynamic";
+export const metadata = { title: "Instructor home" };
+
+async function attendance(id: string, absent: boolean) {
+  "use server";
+  const { sub } = await requireRole("instructor");
+  const db = await getDb();
+  const today = await getTodaysLessons(sub);
+  if (!today.some(row => row.id === id)) return false;
+  const changed = await db.update(lessons).set({ status: absent ? "no_show" : "scheduled" })
+    .where(and(eq(lessons.id, id), eq(lessons.instructorId, sub),
+      notExists(db.select().from(pickups).where(eq(pickups.lesson,id))), eq(lessons.status, absent ? "scheduled" : "no_show"))).returning({ id: lessons.id });
+  revalidatePath("/instructor");
+  return changed.length === 1;
+}
 
 export default async function InstructorPage() {
-  const session = await requireRole("instructor");
-  const todays = await getTodaysLessons(session.sub);
-
-  return (
-    <MobileShell home="/instructor">
-      <h1 className="mb-3 text-lg font-medium">Today</h1>
-      {todays.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No lessons today.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {todays.map((l) => (
-            <li key={l.id}>
-              <Card size="sm">
-                <CardContent className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-medium">{l.student}</div>
-                    <div className="text-muted-foreground">{formatTime(l.startsAt)}</div>
-                  </div>
-                  <Badge variant={l.status === "completed" ? "secondary" : "outline"}>
-                    {l.status.replace("_", " ")}
-                  </Badge>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-    </MobileShell>
-  );
+  const { sub } = await requireRole("instructor");
+  const db = await getDb();
+  const [profile] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, sub));
+  if (!profile) throw new Error("Instructor profile unavailable");
+  const fleet = await fleetFor(sub);
+  const now = new Date();
+  const today = await getRouteLessons(sub, now);
+  const upcoming = await getRouteLessons(sub, schoolBounds(now).end);
+  return <Home tomorrow={upcoming.filter(l => l.status === "scheduled").map(l => ({
+    id: l.id, name: l.student, stops: l.stops, time: startTime(l.startsAt),
+  }))} profile={profile} fleet={fleet} date={new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })} attendance={attendance}
+    lessons={today.map(l => ({ id: l.id, stops:l.stops, name: l.student, time: startTime(l.startsAt), vehicleType: l.vehicleType,
+      minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status }))} />;
 }
