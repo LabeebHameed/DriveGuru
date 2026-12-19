@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { CameraIcon, PencilIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -45,11 +46,13 @@ function V({ children }: { children?: React.ReactNode }) {
  */
 export function InstructorProfile({ instructor, photoUrl, joined }: { instructor?: InstructorValues; photoUrl?: string | null; joined?: string }) {
   const creating = !instructor;
+  const router = useRouter();
   const [editing, setEditing] = useState(creating);
   const [formKey, setFormKey] = useState(0);
   const [result, save, saving] = useActionState<FormState, FormData>(async (prev, fd) => {
     const r = await saveInstructor(prev, fd);
     if (r.ok && !creating) setEditing(false);
+    if (r.ok && creating && r.instructorId) router.push(`/admin/instructors/${r.instructorId}?ok=${encodeURIComponent("Instructor added. They sign in with their email and the default password.")}`);
     return r;
   }, {});
   const [name, setName] = useState(instructor?.name ?? "");
@@ -58,22 +61,6 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
   const [uploading, startUpload] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
-
-  if (creating && result.ok && result.instructorId) {
-    return (
-      <div className="flex flex-col gap-3 rounded-2xl p-5 ring-1 ring-foreground/10">
-        <p className="text-sm font-medium">{result.message}</p>
-        <div className="flex gap-2">
-          <Link href={`/admin/instructors/${result.instructorId}`} className={buttonVariants()}>
-            Open instructor
-          </Link>
-          <Link href="/admin/instructors" className={buttonVariants({ variant: "outline" })}>
-            All instructors
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   const onPhoto = (file: File | undefined) => {
     if (!file) return;
@@ -214,7 +201,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
                 <V>{v!.hourlyRateInr != null ? `₹${v!.hourlyRateInr} / hr` : null}</V>
               )}
             </Item>
-            <Item label="Emergency contact">
+            <Item label="Emergency name">
               {editing ? <input name="guardianName" defaultValue={v?.guardianName ?? ""} className={field} /> : <V>{v!.guardianName}</V>}
             </Item>
             <Item label="Emergency phone">
