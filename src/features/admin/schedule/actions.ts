@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/server/auth/session";
 import { bookLesson, cancelLesson, completeLesson, markNoShow, moveLesson, type LessonResult } from "@/server/scheduling/booking";
+import { rerouteVehicle } from "@/server/routing/reroute";
 import { reassignInstructor, reassignVehicle, type ReassignResult } from "@/server/scheduling/reassign";
 import { sendDayBeforeReminders } from "@/server/scheduling/reminders";
 import { parseYmd } from "@/server/scheduling/slot-grid";
@@ -78,7 +79,16 @@ export async function reassignAction(_prev: ActionState, formData: FormData): Pr
   const parsed = reassignSchema.safeParse({ kind: formData.get("kind"), id: formData.get("id"), date: formData.get("date") });
   if (!parsed.success) return { ok: false, message: "Something went wrong." };
   const day = parseYmd(parsed.data.date)!;
-  const result = parsed.data.kind === "instructor" ? await reassignInstructor(parsed.data.id, day) : await reassignVehicle(parsed.data.id, day);
+  let result: ReassignResult;
+  if (parsed.data.kind === "instructor") result = await reassignInstructor(parsed.data.id, day);
+  else {
+    // Routes and scooter classes are re-planned as a whole; lessons that are not on a route move one by one.
+    const from = new Date(Math.max(day.getTime(), Date.now()));
+    const planned = await rerouteVehicle(parsed.data.id, from);
+    const loose = await reassignVehicle(parsed.data.id, day);
+    result = { moved: planned.lessonsMoved + loose.moved, unresolved: loose.unresolved };
+    if (planned.needsRebooking) result.unresolved = [...loose.unresolved, ...Array.from({ length: planned.needsRebooking }, () => ({ lessonId: "", startsAt: day, student: "a learner (see Routes: needs a new slot)" }))];
+  }
   refresh();
   return describeReassign(result, parsed.data.kind);
 }

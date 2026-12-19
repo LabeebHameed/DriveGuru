@@ -1,8 +1,14 @@
 /** Pure payroll maths. An instructor is paid for lessons delivered and for no-shows (they turned up). */
-export type PayLesson = { status: string; durationMinutes: number };
+export type PayLesson = { status: string; durationMinutes: number; driveStartedAt?: Date | null; driveEndedAt?: Date | null };
+
+/** Paid minutes of one lesson: the drive time logged at the wheel where there is one, else the booked minutes. */
+export function paidMinutes(l: PayLesson): number {
+  if (l.driveStartedAt && l.driveEndedAt) return Math.max(0, Math.round((l.driveEndedAt.getTime() - l.driveStartedAt.getTime()) / 60_000));
+  return l.durationMinutes;
+}
 
 export function minutesTaught(lessons: PayLesson[]): number {
-  return lessons.filter((l) => l.status === "completed" || l.status === "no_show").reduce((s, l) => s + l.durationMinutes, 0);
+  return lessons.filter((l) => l.status === "completed" || l.status === "no_show").reduce((s, l) => s + paidMinutes(l), 0);
 }
 
 export function payoutAmount(minutes: number, hourlyRateInr: number): number {

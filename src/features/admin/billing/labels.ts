@@ -15,6 +15,6 @@ export const METHOD_LABEL: Record<Method, string> = { cash: "Cash", card: "Card"
 
 export const SCHOOL = {
   name: "FirstGear Driving School",
-  city: "Pune, Maharashtra",
-  gstin: "27XXXXX0000X1ZX (placeholder)",
+  city: "Kodungallur, Kerala",
+  gstin: "32XXXXX0000X1ZX (placeholder)",
 };

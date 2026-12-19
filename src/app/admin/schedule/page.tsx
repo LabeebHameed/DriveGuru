@@ -12,6 +12,7 @@ import { Empty, Section, StatCard, Table } from "@/features/admin/ui";
 import { formatDate, formatInr, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { requireRole } from "@/server/auth/session";
+import { notRunningReason } from "@/server/routing/running";
 import { ymd } from "@/server/scheduling/rules";
 import { parseYmd } from "@/server/scheduling/slot-grid";
 
@@ -65,13 +66,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   });
   const vehicleRows: TimelineRow[] = data.vehicles.map((v) => {
     const mine = data.lessons.filter((l) => l.vehicleId === v.id);
-    const down = v.status !== "available";
+    const reason = notRunningReason(v, key);
+    const down = reason !== null;
     return {
       id: v.id,
       label: v.name,
       hint: `${v.regNumber} · ${v.type === "car" ? "car" : "two-wheeler"}`,
       disabled: down,
-      flag: down ? v.status.replace("_", " ") : undefined,
+      flag: down ? reason : undefined,
       action:
         down && mine.some((l) => l.status === "scheduled") ? (
           <ActionForm action={reassignAction} fields={{ kind: "vehicle", id: v.id, date: key }} label="Move lessons" variant="destructive" size="xs" />
@@ -126,7 +128,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             date={key}
             enrollments={data.enrollments.map((e) => ({ id: e.id, label: `${e.student} · ${e.course}` }))}
             instructors={data.instructors.map((i) => ({ id: i.id, label: i.name }))}
-            vehicles={data.vehicles.filter((v) => v.status === "available").map((v) => ({ id: v.id, label: `${v.name} (${v.regNumber})` }))}
+            vehicles={data.vehicles.filter((v) => notRunningReason(v, key) === null).map((v) => ({ id: v.id, label: `${v.name} (${v.regNumber})` }))}
           />
         </Section>
 

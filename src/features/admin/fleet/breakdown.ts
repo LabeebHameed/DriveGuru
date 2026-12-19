@@ -3,9 +3,10 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { breakdowns, users, vehicles } from "@/db/schema";
 import { notify } from "@/server/notify";
+import { rerouteVehicle } from "@/server/routing/reroute";
 import { reassignVehicle } from "@/server/scheduling/reassign";
 
-/** "Car 7 won't start!": log it, take the car off the road, alert people and move its lessons to another car. */
+/** "Car 7 won't start!": log it, take the vehicle off the road, alert people and re-plan its routes or classes onto other vehicles. */
 export async function reportBreakdown({
   vehicleId,
   description,
@@ -31,7 +32,11 @@ export async function reportBreakdown({
     href: `/admin/vehicles/${vehicleId}`,
   });
 
-  const { moved, unresolved } = await reassignVehicle(vehicleId, new Date());
+  // Routes (cars) and scooter classes go through the route planner; lessons not on a route (no pickup) are moved one by one.
+  const now = new Date();
+  const planned = await rerouteVehicle(vehicleId, now);
+  const { moved: movedLoose, unresolved } = await reassignVehicle(vehicleId, now);
+  const moved = planned.lessonsMoved + movedLoose;
 
   if (unresolved.length) {
     const list = unresolved.map((u) => `${u.student} (${u.startsAt.toLocaleString("en-IN")})`).join("; ");
@@ -43,5 +48,5 @@ export async function reportBreakdown({
     });
   }
 
-  return { breakdownId: row!.id, moved, unresolved: unresolved.length };
+  return { breakdownId: row!.id, moved, unresolved: unresolved.length + planned.needsRebooking };
 }

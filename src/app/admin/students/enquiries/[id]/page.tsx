@@ -111,10 +111,8 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
                     </Select>
                   </FormField>
                   <FormField label="Vehicle" htmlFor="trial-vehicle">
-                    <Select id="trial-vehicle" name="vehicleId" required defaultValue="">
-                      <option value="" disabled>
-                        Choose…
-                      </option>
+                    <Select id="trial-vehicle" name="vehicleId" defaultValue="">
+                      <option value="">Automatic (route&apos;s car)</option>
                       {vehicles.map((v) => (
                         <option key={v.id} value={v.id}>
                           {v.name} ({v.regNumber})

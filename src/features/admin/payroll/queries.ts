@@ -22,7 +22,7 @@ export async function getPayrollRows(from: string, to: string) {
     .where(and(eq(users.role, "instructor"), eq(users.active, true)))
     .orderBy(users.name);
   const done = await db
-    .select({ instructorId: lessons.instructorId, status: lessons.status, durationMinutes: lessons.durationMinutes })
+    .select({ instructorId: lessons.instructorId, status: lessons.status, durationMinutes: lessons.durationMinutes, driveStartedAt: lessons.driveStartedAt, driveEndedAt: lessons.driveEndedAt })
     .from(lessons)
     .where(and(gte(lessons.startsAt, start), lt(lessons.startsAt, end), inArray(lessons.status, ["completed", "no_show"])));
   const existing = await db

@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { addFine, logFuel, logService, reportBreakdownAction, resolveBreakdown, setFineStatus } from "@/features/admin/fleet/actions";
+import Link from "next/link";
+import { addFine, logFuel, logService, reportBreakdownAction, resolveBreakdown, rotateQrAction, setFineStatus } from "@/features/admin/fleet/actions";
 import { VehicleProfile } from "@/features/admin/fleet/vehicle-profile";
 import { Modal } from "@/features/admin/ui/modal";
 import { getVehicleDetail } from "@/features/admin/fleet/queries";
@@ -11,6 +12,7 @@ import { F, first, Notice } from "@/features/admin/fleet/ui";
 import { Empty, Section, Select, Table, Textarea } from "@/features/admin/ui";
 import { formatDateTime, formatInr, formatYmd } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
+import { assignmentHistory } from "@/server/routing/fleet";
 import { ymd } from "@/server/scheduling/rules";
 
 export const metadata = { title: "Vehicle" };
@@ -23,6 +25,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
   const d = await getVehicleDetail(id).catch(() => null);
   if (!d) notFound();
   const { vehicle: v } = d;
+  const checkouts = await assignmentHistory(id);
   const today = ymd(new Date());
   const moved = first(sp.moved);
   const unresolved = first(sp.unresolved);
@@ -41,9 +44,11 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
               ? first(sp.fine) === "traced"
                 ? "Fine saved and traced to a lesson."
                 : "Fine saved. No lesson was running at that time (untraced)."
-              : first(sp.saved)
-                ? "Saved."
-                : null}
+              : first(sp.qr)
+                ? "QR secret rotated. Print a new sticker: the old ones no longer work."
+                : first(sp.saved)
+                  ? "Saved."
+                  : null}
         </Notice>
 
         <section className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
@@ -68,6 +73,64 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
           />
 
           <div className="flex flex-col divide-y border-t text-sm [&>div]:py-2">
+            {/* QR sticker and check-outs */}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-muted-foreground">QR sticker and check-outs</span>
+                <div className="flex flex-wrap items-center gap-x-3">
+                  {checkouts[0] && !checkouts[0].endedAt ? (
+                    <span className="font-medium">Out with {checkouts[0].instructorName} since {formatDateTime(checkouts[0].startedAt)}</span>
+                  ) : (
+                    <span className="text-muted-foreground">In the yard</span>
+                  )}
+                  <span className="text-muted-foreground">{checkouts.length} recent check-out{checkouts.length === 1 ? "" : "s"}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Modal title={`Check-outs · ${v.name}`} trigger="History" triggerVariant="outline" triggerSize="sm" className="max-w-2xl">
+                  {checkouts.length === 0 ? (
+                    <Empty>This car has not been checked out yet.</Empty>
+                  ) : (
+                    <Table>
+                      <thead>
+                        <tr>
+                          <th>Instructor</th>
+                          <th>Out</th>
+                          <th>Back</th>
+                          <th className="text-right">Odometer</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {checkouts.map((c) => (
+                          <tr key={c.id}>
+                            <td>{c.instructorName}</td>
+                            <td className="whitespace-nowrap">{formatDateTime(c.startedAt)}</td>
+                            <td className="whitespace-nowrap">{c.endedAt ? formatDateTime(c.endedAt) : <Badge>Out now</Badge>}</td>
+                            <td className="text-right tabular-nums">
+                              {c.startOdometerKm != null ? `${c.startOdometerKm}` : "—"}
+                              {c.endOdometerKm != null ? ` → ${c.endOdometerKm} km` : c.startOdometerKm != null ? " km" : ""}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  )}
+                </Modal>
+                <Modal title="Rotate QR secret" trigger="Rotate secret" triggerVariant="outline" triggerSize="sm">
+                  <form action={rotateQrAction} className="flex flex-col gap-3">
+                    <input type="hidden" name="vehicleId" value={v.id} />
+                    <p className="text-sm text-muted-foreground">Every sticker already on this car stops working at once. Do this when a sticker is lost or copied, then print and fit a new one.</p>
+                    <Button type="submit" variant="destructive" className="self-start">
+                      Rotate secret
+                    </Button>
+                  </form>
+                </Modal>
+                <Link href={`/admin/vehicles/${v.id}/qr`} className={buttonVariants({ size: "sm" })}>
+                  Print QR
+                </Link>
+              </div>
+            </div>
+
             {/* Breakdowns */}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex flex-col gap-1">

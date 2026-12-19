@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { CameraIcon, CheckCircle2Icon, FileUpIcon } from "lucide-react";
+import { PointPicker } from "@/components/map/point-picker";
 import { computeInvoice } from "@/server/billing/gst";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatInr } from "@/lib/format";
@@ -22,6 +23,9 @@ export type LearnerPrefill = {
   email?: string;
   courseId?: string | null;
   pickupAddress?: string | null;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  outsideAreaOverride?: boolean;
   preferredTime?: string | null;
   wantsFemaleInstructor?: boolean;
   hasLearnerLicence?: boolean;
@@ -271,6 +275,14 @@ export function LearnerForm({
             <Item label="Pickup address" className="col-span-2 lg:col-span-3">
               <input name="pickupAddress" defaultValue={prefill.pickupAddress ?? ""} placeholder="Leave empty if no home pick-up" className={field} />
             </Item>
+            {/* A div, not <Item>: a <label> around the map would forward map clicks to the first control inside. */}
+            <div className="col-span-2 flex min-w-0 flex-col lg:col-span-4">
+              <span className="px-[9px] text-xs text-muted-foreground">Pickup point on the map</span>
+              <PointPicker
+                initial={prefill.pickupLat != null && prefill.pickupLng != null ? { lat: prefill.pickupLat, lng: prefill.pickupLng } : null}
+                initialOverride={prefill.outsideAreaOverride}
+              />
+            </div>
             <label className="flex items-end gap-2 pb-1.5 text-sm">
               <input type="checkbox" name="wantsFemaleInstructor" defaultChecked={prefill.wantsFemaleInstructor} className="size-4 accent-primary" />
               Wants a woman instructor

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { CalendarDaysIcon, CarIcon, GraduationCapIcon, LayoutDashboardIcon, SettingsIcon, UsersIcon } from "lucide-react"
+import { CalendarDaysIcon, CarIcon, GraduationCapIcon, LayoutDashboardIcon, RouteIcon, SettingsIcon, UsersIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const ADMIN_NAV = [
@@ -11,6 +11,7 @@ const ADMIN_NAV = [
   { href: "/admin/instructors", label: "Instructors", icon: UsersIcon },
   { href: "/admin/vehicles", label: "Vehicles", icon: CarIcon },
   { href: "/admin/schedule", label: "Schedule", icon: CalendarDaysIcon },
+  { href: "/admin/routes", label: "Routes", icon: RouteIcon },
 ] as const
 
 const SETTINGS_HREF = "/admin/courses"

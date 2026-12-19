@@ -23,7 +23,7 @@ export async function getDaySchedule(day: Date) {
       .from(instructorLeave)
       .where(and(lte(instructorLeave.fromDate, key), gte(instructorLeave.toDate, key))),
     db
-      .select({ id: vehicles.id, name: vehicles.name, type: vehicles.type, regNumber: vehicles.regNumber, status: vehicles.status })
+      .select()
       .from(vehicles)
       .where(ne(vehicles.status, "retired"))
       .orderBy(asc(vehicles.name)),

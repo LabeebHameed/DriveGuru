@@ -1,4 +1,7 @@
 import "server-only";
+import { courseDriveMinutes } from "@/server/routing/drive-minutes";
+import { isRunning } from "@/server/routing/running";
+import { ymd } from "@/server/scheduling/rules";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
@@ -16,9 +19,12 @@ export async function getFormOptions() {
       .from(users)
       .where(and(eq(users.role, "instructor"), eq(users.active, true)))
       .orderBy(asc(users.name)),
-    db.select({ id: vehicles.id, name: vehicles.name, type: vehicles.type, regNumber: vehicles.regNumber, status: vehicles.status }).from(vehicles).orderBy(asc(vehicles.name)),
+    db.select().from(vehicles).orderBy(asc(vehicles.name)),
   ]);
-  return { courses: courseRows, instructors: instructorRows, vehicles: vehicleRows };
+  // Only running vehicles are offered: available, with insurance, PUC and fitness in date.
+  const today = ymd(new Date());
+  const running = vehicleRows.filter((v) => isRunning(v, today)).map((v) => ({ id: v.id, name: v.name, type: v.type, regNumber: v.regNumber, status: v.status }));
+  return { courses: courseRows, instructors: instructorRows, vehicles: running };
 }
 
 function escapeLike(term: string) {
@@ -133,6 +139,11 @@ export async function getStudentDetail(id: string) {
   const enrolments = enrolRows.map((e) => ({
     ...e,
     progress: lessonsLeft(e.course.lessonCount, countLessonsUsed(lessonRows.filter((l) => l.lesson.enrollmentId === e.enrollment.id).map((l) => l.lesson))),
+    /** Minutes at the wheel over the course: logged where there is a log, else booked. */
+    driveMinutes: courseDriveMinutes(
+      lessonRows.filter((l) => l.lesson.enrollmentId === e.enrollment.id).map((l) => l.lesson),
+      { lessonCount: e.course.lessonCount, lessonMinutes: e.course.lessonMinutes },
+    ),
   }));
 
   return {
@@ -157,8 +168,9 @@ export async function getStudentDetail(id: string) {
 export async function getDocumentFile(studentId: string, docId: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ fileUrl: studentDocuments.fileUrl, fileName: studentDocuments.fileName })
+    .select({ fileUrl: studentDocuments.fileUrl, fileName: studentDocuments.fileName, type: studentDocuments.type, studentName: users.name })
     .from(studentDocuments)
+    .innerJoin(users, eq(users.id, studentDocuments.studentId))
     .where(and(eq(studentDocuments.id, docId), eq(studentDocuments.studentId, studentId)));
   return row ?? null;
 }

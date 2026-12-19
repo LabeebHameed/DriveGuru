@@ -62,6 +62,8 @@ export async function createLearner(_prev: FormState, formData: FormData): Promi
       gender: v.gender ?? null,
       dateOfBirth: v.dateOfBirth ?? null,
       address: v.address ?? v.pickupAddress ?? null,
+      homeLat: v.pickupLat ?? null,
+      homeLng: v.pickupLng ?? null,
       guardianName: v.guardianName ?? null,
       guardianPhone: v.guardianPhone ?? null,
       guardianEmail: v.guardianEmail ?? null,
@@ -75,6 +77,9 @@ export async function createLearner(_prev: FormState, formData: FormData): Promi
       instructorId: v.instructorId ?? null,
       vehicleId: v.vehicleId ?? null,
       pickupAddress: v.pickupAddress ?? null,
+      pickupLat: v.pickupLat ?? null,
+      pickupLng: v.pickupLng ?? null,
+      outsideAreaOverride: v.outsideAreaOverride,
       preferredTime: v.preferredTime ?? null,
       wantsFemaleInstructor: v.wantsFemaleInstructor,
     })
@@ -162,9 +167,17 @@ export async function enrolInCourse(_prev: FormState, formData: FormData): Promi
   const [course] = await db.select().from(courses).where(eq(courses.id, v.courseId));
   if (!course) return { error: "Choose a course." };
   if (isPerLesson(course) && !v.lessons) return { error: "Enter how many lessons this refresher covers." };
+  const [home] = await db.select({ lat: users.homeLat, lng: users.homeLng }).from(users).where(eq(users.id, v.studentId));
   const [enrollment] = await db
     .insert(enrollments)
-    .values({ studentId: v.studentId, courseId: course.id, instructorId: v.instructorId ?? null, vehicleId: v.vehicleId ?? null })
+    .values({
+      studentId: v.studentId,
+      courseId: course.id,
+      instructorId: v.instructorId ?? null,
+      vehicleId: v.vehicleId ?? null,
+      pickupLat: home?.lat ?? null,
+      pickupLng: home?.lng ?? null,
+    })
     .returning();
   const invoice = await createInvoice({ studentId: v.studentId, enrollmentId: enrollment!.id, lines: enrolmentInvoiceLines(course, v.lessons ?? 1) });
   revalidatePath(`/admin/students/${v.studentId}`);

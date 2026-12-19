@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkPickupPoint, pickupPointFields } from "../pickup-point";
 import { checkbox, optInt, timeString, uuid, ymdString } from "./form-data";
 
 const optional = <T extends z.ZodType>(s: T) => s.optional();
@@ -21,6 +22,7 @@ export const learnerSchema = z
     instructorId: optional(uuid),
     vehicleId: optional(uuid),
     pickupAddress: optional(z.string()),
+    ...pickupPointFields,
     preferredTime: optional(timeString),
     wantsFemaleInstructor: checkbox,
     lessons: optInt,
@@ -30,6 +32,7 @@ export const learnerSchema = z
     initialAmount: optInt,
     method: z.enum(["cash", "card", "upi"]).default("cash"),
   })
+  .superRefine(checkPickupPoint)
   .transform((v) => ({ ...v, email: v.email.toLowerCase() }));
 
 export const profileSchema = z.object({

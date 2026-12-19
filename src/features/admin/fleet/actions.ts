@@ -8,6 +8,10 @@ import { getDb } from "@/db/client";
 import { breakdowns, enrollments, fines, fuelLogs, lessons, users, vehicleServices, vehicles } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
 import { notify } from "@/server/notify";
+import { rotateQrSecret } from "@/server/routing/fleet";
+import { rerouteVehicle } from "@/server/routing/reroute";
+import { isRunning } from "@/server/routing/running";
+import { newQrSecret } from "@/server/routing/qr";
 import { ymd } from "@/server/scheduling/rules";
 import { reportBreakdown } from "./breakdown";
 import { traceFine } from "./fines";
@@ -59,7 +63,7 @@ export async function addVehicle(formData: FormData) {
   const reg = parsed.data.regNumber.toUpperCase();
   const [dupe] = await db.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.regNumber, reg)).limit(1);
   if (dupe) back("/admin/vehicles/new", { error: `Registration ${reg} already exists.` });
-  const [row] = await db.insert(vehicles).values({ ...parsed.data, regNumber: reg }).returning({ id: vehicles.id });
+  const [row] = await db.insert(vehicles).values({ ...parsed.data, regNumber: reg, qrSecret: newQrSecret() }).returning({ id: vehicles.id });
   redirect(`/admin/vehicles/${row!.id}`);
 }
 
@@ -81,6 +85,12 @@ export async function updateVehicle(formData: FormData) {
   const { id: vid, ...rest } = parsed.data;
   const db = await getDb();
   await db.update(vehicles).set(rest).where(eq(vehicles.id, vid));
+  // A vehicle that is no longer running (status or papers) hands its routes and classes to others.
+  const [now] = await db.select().from(vehicles).where(eq(vehicles.id, vid));
+  if (now && !isRunning(now, ymd(new Date()))) {
+    await rerouteVehicle(vid, new Date());
+    revalidatePath("/admin/routes");
+  }
   back(`/admin/vehicles/${vid}`, { saved: 1 });
 }
 
@@ -211,4 +221,13 @@ export async function sendDueReminders() {
     });
   }
   back("/admin/vehicles", { reminded: items.length });
+}
+
+/** New QR secret: every printed sticker for this car stops working until the new one is printed. */
+export async function rotateQrAction(formData: FormData) {
+  await requireAdmin();
+  const parsed = z.object({ vehicleId: z.string().uuid() }).safeParse(raw(formData));
+  if (!parsed.success) back("/admin/vehicles", { error: "Vehicle not found." });
+  await rotateQrSecret(parsed.data.vehicleId);
+  back(`/admin/vehicles/${parsed.data.vehicleId}`, { qr: "rotated" });
 }

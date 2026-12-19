@@ -1,3 +1,4 @@
+import { PointPicker } from "@/components/map/point-picker";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/features/admin/ui";
 import { ActionForm, CheckField, FormField } from "../students/action-form";
@@ -56,6 +57,9 @@ export function LeadForm({ courses }: { courses: Course[] }) {
         </FormField>
         <FormField label="Pickup address" htmlFor="lead-address" className="sm:col-span-2">
           <Input id="lead-address" name="pickupAddress" />
+        </FormField>
+        <FormField label="Pickup point on the map" className="sm:col-span-2 lg:col-span-4">
+          <PointPicker />
         </FormField>
         <FormField label="Notes" htmlFor="lead-notes" className="sm:col-span-2">
           <Textarea id="lead-notes" name="notes" className="min-h-9" rows={1} />

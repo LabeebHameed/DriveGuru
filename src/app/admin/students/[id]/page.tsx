@@ -247,7 +247,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                 </Modal>
               </div>
               {d.enrolments.length ? (
-                d.enrolments.map(({ enrollment: e, course, progress, instructorName, vehicleName }) => (
+                d.enrolments.map(({ enrollment: e, course, progress, driveMinutes, instructorName, vehicleName }) => (
                   <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-medium" title={[instructorName, vehicleName, e.pickupAddress && `pickup: ${e.pickupAddress}`].filter(Boolean).join(" · ")}>
                       {course.name}
@@ -264,6 +264,12 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                     ) : (
                       <span className="text-xs text-muted-foreground">{progress.done} lessons</span>
                     )}
+                    {driveMinutes.done > 0 || driveMinutes.total ? (
+                      <span className="text-xs text-muted-foreground tabular-nums" title="Minutes at the wheel: logged turns where there are any, else booked minutes">
+                        {driveMinutes.done}
+                        {driveMinutes.total ? `/${driveMinutes.total}` : ""} drive min
+                      </span>
+                    ) : null}
                     {e.signedName && e.signedAt ? (
                       <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-400" title={`Signed by ${e.signedName} on ${formatDateTime(e.signedAt)}`}>
                         ✓ Signed
@@ -302,10 +308,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   return doc ? (
                     <a
                       key={t}
-                      href={`/admin/students/${student.id}/documents/${doc.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={doc.verified ? "Verified" : "Not verified yet"}
+                      href={`/admin/students/${student.id}/documents/${doc.id}?download=1`}
+                      download
+                      title={`Download ${DOC_LABELS[t]} (${doc.verified ? "verified" : "not verified yet"})`}
                       className={cn("rounded-full px-2 py-0.5 text-xs hover:underline", doc.verified ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground")}
                     >
                       ✓ {DOC_LABELS[t]}
@@ -321,9 +326,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   return (
                     <a
                       key={t}
-                      href={`/admin/students/${student.id}/documents/${doc.id}`}
-                      target="_blank"
-                      rel="noreferrer"
+                      href={`/admin/students/${student.id}/documents/${doc.id}?download=1`}
+                      download
+                      title={`Download ${DOC_LABELS[t] ?? t}`}
                       className={cn("rounded-full px-2 py-0.5 text-xs hover:underline", doc.verified ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground")}
                     >
                       ✓ {DOC_LABELS[t] ?? t}
@@ -357,6 +362,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                           <span className="font-medium">{DOC_LABELS[doc.type] ?? doc.type}</span>{" "}
                           <a href={`/admin/students/${student.id}/documents/${doc.id}`} target="_blank" rel="noreferrer" className="truncate text-muted-foreground underline underline-offset-4">
                             {doc.fileName ?? "View"}
+                          </a>{" "}
+                          <a href={`/admin/students/${student.id}/documents/${doc.id}?download=1`} download className="text-xs underline underline-offset-4">
+                            Download
                           </a>
                         </span>
                         <form action={toggleDocumentVerified} className="flex items-center gap-2">
