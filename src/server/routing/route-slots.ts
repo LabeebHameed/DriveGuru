@@ -1,6 +1,7 @@
 import { haversineKm } from "../geo/haversine";
 import type { LatLng } from "../geo/school";
-import { CLOSE_HOUR, OPEN_HOUR, withinShift, type Shift } from "../scheduling/rules";
+import { CLOSE_HOUR, OPEN_HOUR, istMinuteOfDay, withinShift, type Shift } from "../scheduling/rules";
+import { instructorAllowed } from "../scheduling/instructor-rules";
 import { gridStarts } from "../scheduling/slot-grid";
 import { estimateLeg } from "./leg";
 import { MAX_RIDERS } from "./route";
@@ -23,7 +24,7 @@ export type SlotRoute = {
   lessons: { id: string; startsAt: Date; durationMinutes: number; pickup: LatLng | null }[];
 };
 export type SlotCar = { id: string; odometerKm: number };
-export type SlotInstructor = { id: string; name: string; shift: Shift | null; onLeave: boolean };
+export type SlotInstructor = { id: string; name: string; shift: Shift | null; onLeave: boolean; female?: boolean };
 
 export type RouteSlot = {
   startsAt: Date;
@@ -55,6 +56,8 @@ export type RouteSlotsInput = {
   learnerId?: string | null;
   /** The instructor the booking asks for (the learner's own or the admin's choice). */
   preferredInstructorId?: string | null;
+  /** The learner asked for a woman instructor: only women are offered (and only a woman may drive a route they join). */
+  wantsFemale?: boolean;
   /** A vehicle the admin picked: only that car's route (or a new route on it) is offered. */
   vehicleId?: string | null;
   /** Hide times before this moment. */
@@ -76,6 +79,7 @@ export function routeSlots(input: RouteSlotsInput): RouteSlot[] {
   const freeFor = (instructorId: string, from: Date, to: Date, own: Set<string>, vehicleId: string) => {
     const i = name.get(instructorId);
     if (!i || i.onLeave || !withinShift(i.shift, from, dur)) return false;
+    if (!instructorAllowed(input.wantsFemale, i.female ? "female" : null)) return false;
     return !input.busy.some(
       (b) => !own.has(b.lessonId) && overlap(b.from, b.to, from, to) && (b.instructorId === instructorId || b.vehicleId === vehicleId || (input.learnerId && b.learnerId === input.learnerId)),
     );
@@ -123,7 +127,7 @@ export function routeSlots(input: RouteSlotsInput): RouteSlot[] {
     for (const startsAt of gridStarts(input.day, dur)) {
       if (input.notBefore && startsAt < input.notBefore) continue;
       const to = endOf(startsAt, dur);
-      if (startsAt < bounds.from || to > bounds.to || startsAt.getHours() < OPEN_HOUR || to.getHours() * 60 + to.getMinutes() > CLOSE_HOUR * 60) continue;
+      if (startsAt < bounds.from || to > bounds.to || istMinuteOfDay(startsAt) < OPEN_HOUR * 60 || istMinuteOfDay(to) > CLOSE_HOUR * 60) continue;
       const car = spares.find((c) => !input.busy.some((b) => b.vehicleId === c.id && overlap(b.from, b.to, startsAt, to)));
       if (!car) continue;
       const times = input.pickup ? routeTimes([{ startsAt, durationMinutes: dur, pickup: input.pickup }], minutes) : null;

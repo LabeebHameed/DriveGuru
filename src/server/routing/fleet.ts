@@ -3,8 +3,11 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { enrollments, lessons, routes, users, vehicleAssignments, vehiclePositions, vehicles } from "@/db/schema";
 import { dueItems } from "@/features/admin/fleet/papers";
+import { formatTime } from "@/lib/format";
 import { env } from "@/server/env";
 import { completeLesson } from "@/server/scheduling/booking";
+import { findConflicts } from "@/server/scheduling/conflicts";
+import { instructorBlocked } from "@/server/scheduling/instructor-rules";
 import { ymd } from "../scheduling/rules";
 import { newQrSecret, verifyVehicleQr } from "./qr";
 import { findRoute, groupRoutes, loadDayStops, loadRouteRows, startOfDay } from "./routes";
@@ -93,7 +96,7 @@ export async function checkoutVehicle(input: { instructorId: string; vehicleId: 
       const own = new Set(turns.map((t) => t.id));
       const clash = mineElsewhere.find((o) => !own.has(o.id) && turns.some((t) => o.startsAt < endsAtOf(t) && t.startsAt < endsAtOf(o)));
       if (clash) {
-        const at = clash.startsAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
+        const at = clash.startsAt.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
         return fail(409, `You have another lesson at ${at} that clashes with ${vehicle.name}'s route. Ask the office to re-plan.`);
       }
     }
@@ -117,7 +120,20 @@ export async function checkoutVehicle(input: { instructorId: string; vehicleId: 
 
   if (route) {
     if (route.status === "planned") await db.update(routes).set({ status: "active" }).where(eq(routes.id, route.id));
-    await db.update(lessons).set({ instructorId: input.instructorId }).where(and(eq(lessons.routeId, route.id), eq(lessons.status, "scheduled")));
+    // The scanner becomes the instructor of the route's turns, but only of those they are free for (leave, shift, any other lesson):
+    // the rest stay with their instructor and are listed in the warnings. (Overlaps with their own lessons were refused above.)
+    const turns = await db.select().from(lessons).where(and(eq(lessons.routeId, route.id), eq(lessons.status, "scheduled")));
+    const free: string[] = [];
+    for (const t of turns) {
+      if (t.instructorId === input.instructorId) continue;
+      const conflicts = await findConflicts({ startsAt: t.startsAt, durationMinutes: t.durationMinutes, instructorId: input.instructorId, excludeLessonId: t.id });
+      if (instructorBlocked(conflicts)) {
+        warnings.push(`Your ${formatTime(t.startsAt)} turn on ${vehicle.name}'s route clashes with another lesson of yours, so it stays with its instructor. Ask the office to re-plan.`);
+      } else {
+        free.push(t.id);
+      }
+    }
+    if (free.length) await db.update(lessons).set({ instructorId: input.instructorId }).where(inArray(lessons.id, free));
     await activateNextStops(route.id);
   }
   return { ok: true, assignment, warnings, created: true, routeId: route?.id ?? null };

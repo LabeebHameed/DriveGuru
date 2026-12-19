@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCHOOL } from "../geo/school";
-import { planReroute, routeTimes, type Busy, type PlanLesson, type PlanRoute, type PlanVehicle, type RerouteInput } from "./reroute-plan";
+import { instructorCanTake, planReroute, routeTimes, type PlanInstructor, type Busy, type PlanLesson, type PlanRoute, type PlanVehicle, type RerouteInput } from "./reroute-plan";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 21, h, m);
 const near = (dLat: number, dLng = 0) => ({ lat: SCHOOL.lat + dLat, lng: SCHOOL.lng + dLng });
@@ -237,5 +237,46 @@ describe("routeTimes", () => {
   it("is empty without stops and null for a stop with no pin", () => {
     expect(routeTimes([], m)).toEqual({ pickupAt: [], departAt: null, returnAt: null });
     expect(routeTimes([{ startsAt: at(7), durationMinutes: 45, pickup: null }], m).pickupAt).toEqual([null]);
+  });
+});
+
+describe("planReroute: who may take a turn over", () => {
+  const cars = [car("broken"), car("c4")];
+  const person = (over: Partial<PlanInstructor> = {}): PlanInstructor => ({ female: false, shift: "both", leave: [], ...over });
+  const setup = (wantsFemale: boolean) => {
+    const broken = route("r1", "broken", [les("a", 7, 0, { wantsFemale })]);
+    const target = route("r4", "c4", [les("x", 7, 0, { instructorId: "i4" }), les("y", 7, 45, { instructorId: "i4" })]);
+    return [broken, target];
+  };
+
+  it("a learner who asked for a woman is only moved onto a woman's route", () => {
+    const man = run(setup(true), cars, { instructors: { i1: person({ female: true }), i4: person({ female: false }) } });
+    expect(man.moves).toEqual([]);
+    expect(man.rebook).toEqual([{ lessonId: "a", fromRouteId: "r1" }]);
+    const woman = run(setup(true), cars, { instructors: { i1: person(), i4: person({ female: true }) } });
+    expect(woman.moves.map((m) => [m.lessonId, m.toRouteId, m.instructorId])).toEqual([["a", "r4", "i4"]]);
+    // No preference: a man is fine.
+    expect(run(setup(false), cars, { instructors: { i4: person() } }).moves).toHaveLength(1);
+  });
+
+  it("an unknown instructor cannot take a learner who asked for a woman", () => {
+    expect(run(setup(true), cars).rebook.map((r) => r.lessonId)).toEqual(["a"]);
+  });
+
+  it("does not move a turn onto an instructor who is on leave that day, off shift, or past school hours", () => {
+    const leave = run(setup(false), cars, { instructors: { i4: person({ leave: [{ from: "2026-12-20", to: "2026-12-21" }] }) } });
+    expect(leave.moves).toEqual([]);
+    expect(leave.rebook.map((r) => r.lessonId)).toEqual(["a"]);
+    // The new turn is 8:30-9:15: a shift that only starts at 13:00 cannot take it.
+    expect(run(setup(false), cars, { instructors: { i4: person({ shift: "evening" }) } }).rebook).toHaveLength(1);
+    expect(run(setup(false), cars, { instructors: { i4: person({ leave: [{ from: "2026-12-22", to: "2026-12-23" }] }) } }).moves).toHaveLength(1);
+  });
+
+  it("instructorCanTake: pure rule", () => {
+    const at830 = at(8, 30);
+    expect(instructorCanTake(undefined, "i", {}, at830, 45)).toBe(true);
+    expect(instructorCanTake(undefined, "i", { wantsFemale: true }, at830, 45)).toBe(false);
+    expect(instructorCanTake({ i: person({ female: true }) }, "i", { wantsFemale: true }, at830, 45)).toBe(true);
+    expect(instructorCanTake({ i: person() }, "i", {}, at(19, 30), 45)).toBe(false);
   });
 });

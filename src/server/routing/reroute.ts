@@ -1,13 +1,15 @@
 import "server-only";
 import { and, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { enrollments, lessons, routes, users, vehicleAssignments, vehicles } from "@/db/schema";
+import { enrollments, instructorLeave, leads, lessons, routes, users, vehicleAssignments, vehicles } from "@/db/schema";
 import { notify } from "@/server/notify";
-import { ymd } from "../scheduling/rules";
+import { findConflicts } from "../scheduling/conflicts";
+import { blockingConflicts } from "../scheduling/instructor-rules";
+import { ymd, type Shift } from "../scheduling/rules";
 import { ensureRoute, startOfDay } from "./routes";
 import { isRunning } from "./running";
 import { shiftBounds } from "./shift";
-import { planReroute, type Busy, type PlanLesson, type PlanRoute, type PlanVehicle, type RerouteInput, type ReroutePlan } from "./reroute-plan";
+import { planReroute, type Busy, type PlanInstructor, type PlanLesson, type PlanRoute, type PlanVehicle, type RerouteInput, type ReroutePlan } from "./reroute-plan";
 
 export type RerouteResult = {
   /** Routes whose learners were moved (to a spare car or split) and then cancelled. */
@@ -39,9 +41,10 @@ export async function rerouteVehicle(vehicleId: string, from = new Date()): Prom
 
   // Everything scheduled from today on.
   const rows = await db
-    .select({ l: lessons, studentId: enrollments.studentId })
+    .select({ l: lessons, studentId: enrollments.studentId, wantsFemale: enrollments.wantsFemaleInstructor, leadWantsFemale: leads.wantsFemaleInstructor })
     .from(lessons)
     .leftJoin(enrollments, eq(enrollments.id, lessons.enrollmentId))
+    .leftJoin(leads, eq(leads.id, lessons.leadId))
     .where(and(gte(lessons.startsAt, dayStart), ne(lessons.status, "cancelled")));
   const toLesson = (r: (typeof rows)[number]): PlanLesson => ({
     id: r.l.id,
@@ -49,6 +52,7 @@ export async function rerouteVehicle(vehicleId: string, from = new Date()): Prom
     durationMinutes: r.l.durationMinutes,
     instructorId: r.l.instructorId,
     learnerId: r.studentId,
+    wantsFemale: !!(r.wantsFemale ?? r.leadWantsFemale),
     pickup: r.l.pickupLat != null && r.l.pickupLng != null ? { lat: r.l.pickupLat, lng: r.l.pickupLng } : null,
   });
   const busy: Busy[] = rows.map((r) => ({
@@ -99,13 +103,52 @@ export async function rerouteVehicle(vehicleId: string, from = new Date()): Prom
       ? rows.filter((r) => r.l.vehicleId === vehicleId && r.l.status === "scheduled" && r.l.startsAt >= from).map(toLesson)
       : undefined;
 
-  const input: RerouteInput = { vehicleId, vehicleType: vehicle.type, from, routes: planRoutes, scooterLessons, vehicles: planVehicles, busy, usualCars };
+  // Who may take a turn over: gender, shift and leave.
+  const people = await db.select({ id: users.id, gender: users.gender, shift: users.shift }).from(users).where(and(eq(users.role, "instructor"), eq(users.active, true)));
+  const leaveRows = await db.select({ instructorId: instructorLeave.instructorId, from: instructorLeave.fromDate, to: instructorLeave.toDate }).from(instructorLeave).where(gte(instructorLeave.toDate, today));
+  const instructors: Record<string, PlanInstructor> = Object.fromEntries(
+    people.map((p) => [p.id, { female: p.gender === "female", shift: p.shift as Shift | null, leave: leaveRows.filter((l) => l.instructorId === p.id).map((l) => ({ from: l.from, to: l.to })) }]),
+  );
+
+  const input: RerouteInput = { vehicleId, vehicleType: vehicle.type, from, routes: planRoutes, scooterLessons, vehicles: planVehicles, busy, instructors, usualCars };
   const plan = planReroute(input);
   return applyReroute(plan, { vehicle, from, today });
 }
 
-async function applyReroute(plan: ReroutePlan, ctx: { vehicle: typeof vehicles.$inferSelect; from: Date; today: string }): Promise<RerouteResult> {
+/**
+ * The shared conflict rule has the last word: a move the planner chose that would still double-book an instructor or car
+ * (or put a new instructor on leave / off shift) is not written. The lesson is flagged for rebooking instead.
+ */
+async function guardPlan(plan: ReroutePlan): Promise<ReroutePlan> {
   const db = await getDb();
+  const ids = plan.moves.map((m) => m.lessonId);
+  const current = ids.length ? await db.select().from(lessons).where(inArray(lessons.id, ids)) : [];
+  const byId = new Map(current.map((l) => [l.id, l]));
+  // Lessons this plan has not applied yet: their old rows are about to change, so they are no clash.
+  const pending = new Set([...ids, ...plan.rebook.map((r) => r.lessonId)]);
+  const moves: ReroutePlan["moves"] = [];
+  const rebook = [...plan.rebook];
+  for (const m of plan.moves) {
+    const lesson = byId.get(m.lessonId);
+    if (!lesson) continue;
+    const instructorId = m.instructorId ?? lesson.instructorId;
+    const conflicts = await findConflicts({ startsAt: m.startsAt, durationMinutes: lesson.durationMinutes, instructorId, vehicleId: m.vehicleId, excludeLessonId: lesson.id });
+    if (blockingConflicts(conflicts, { instructorChanged: instructorId !== lesson.instructorId, pendingLessonIds: pending }).length) {
+      rebook.push({ lessonId: lesson.id, fromRouteId: m.fromRouteId });
+      continue;
+    }
+    moves.push(m);
+    pending.delete(m.lessonId);
+    // Written now so the next move is checked against it (applyReroute sets the route fields afterwards).
+    await db.update(lessons).set({ vehicleId: m.vehicleId, startsAt: m.startsAt, ...(m.instructorId ? { instructorId: m.instructorId } : {}) }).where(eq(lessons.id, lesson.id));
+  }
+  const used = new Set(moves.map((m) => m.toNewRoute).filter(Boolean));
+  return { ...plan, moves, rebook, newRoutes: plan.newRoutes.filter((n) => used.has(n.key)) };
+}
+
+async function applyReroute(rawPlan: ReroutePlan, ctx: { vehicle: typeof vehicles.$inferSelect; from: Date; today: string }): Promise<RerouteResult> {
+  const db = await getDb();
+  const plan = await guardPlan(rawPlan);
   const result: RerouteResult = { routesMoved: 0, lessonsMoved: 0, needsRebooking: 0, activeLeft: plan.skipped.length };
 
   // Routes first: the spare cars' rows (a cancelled row of the same car, date and shift is reused).

@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { courses, enrollments, instructorLeave, lessons, users, vehicles } from "@/db/schema";
 import { routeAwareSlots } from "@/server/routing/place-lesson";
-import { lessonMinutesFor, ymd, type Shift } from "./rules";
+import { lessonMinutesFor, startOfIstDay, ymd, type Shift } from "./rules";
 import { computeFreeSlots, parseYmd, type FreeSlot } from "./slot-grid";
 
 export type { FreeSlot } from "./slot-grid";
@@ -21,7 +21,7 @@ export type FreeSlotsQuery = {
  * With an enrollment, lesson length and preferences come from it and its own instructor / vehicle sort first.
  */
 export async function freeSlots(q: FreeSlotsQuery): Promise<FreeSlot[]> {
-  const day = typeof q.date === "string" ? parseYmd(q.date) : new Date(q.date.getFullYear(), q.date.getMonth(), q.date.getDate());
+  const day = typeof q.date === "string" ? parseYmd(q.date) : startOfIstDay(q.date);
   if (!day) return [];
   const db = await getDb();
 

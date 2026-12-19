@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { instructorLeave, lessons, users, vehicles } from "@/db/schema";
 import { isRunning } from "@/server/routing/running";
-import { overlaps, withinSchoolHours, withinShift, ymd, type Shift } from "./rules";
+import { overlaps, startOfIstDay, withinSchoolHours, withinShift, ymd, type Shift } from "./rules";
 
 export type SlotCheck = {
   startsAt: Date;
@@ -59,8 +59,7 @@ export async function findConflicts(slot: SlotCheck): Promise<Conflict[]> {
   }
 
   // Candidates on the same day that share the instructor or vehicle.
-  const dayStart = new Date(startsAt);
-  dayStart.setHours(0, 0, 0, 0);
+  const dayStart = startOfIstDay(startsAt);
   const dayEnd = new Date(dayStart);
   dayEnd.setDate(dayEnd.getDate() + 1);
   const who = slot.vehicleId

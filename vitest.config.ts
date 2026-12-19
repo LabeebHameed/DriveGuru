@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // The school runs on IST; tests build dates in local time, so pin the zone.
+    env: { TZ: "Asia/Kolkata" },
   },
 });

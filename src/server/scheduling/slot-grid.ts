@@ -1,5 +1,5 @@
 /** Pure slot-grid logic for finding free lesson times (no DB). */
-import { CLOSE_HOUR, OPEN_HOUR, overlaps, withinShift, type Shift } from "./rules";
+import { CLOSE_HOUR, IST_OFFSET_MIN, OPEN_HOUR, istAt, overlaps, withinShift, type Shift } from "./rules";
 
 export const GRID_STEP_MINUTES = 15;
 
@@ -19,20 +19,21 @@ export type FreeSlot = {
   label?: string;
 };
 
-/** "2026-12-21" -> local midnight, or null when malformed / not a real date. */
+/** "2026-12-21" -> IST midnight of that day, or null when malformed / not a real date. */
 export function parseYmd(s: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(y, mo - 1, d);
-  return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d ? date : null;
+  const check = new Date(Date.UTC(y!, mo! - 1, d!));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo! - 1 || check.getUTCDate() !== d) return null;
+  return new Date(check.getTime() - IST_OFFSET_MIN * 60_000);
 }
 
 /** Every start time on the 15-minute grid where a lesson of this length still ends by closing time. */
 export function gridStarts(day: Date, durationMinutes: number): Date[] {
   const out: Date[] = [];
   for (let m = OPEN_HOUR * 60; m + durationMinutes <= CLOSE_HOUR * 60; m += GRID_STEP_MINUTES) {
-    out.push(new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(m / 60), m % 60));
+    out.push(istAt(day, Math.floor(m / 60), m % 60));
   }
   return out;
 }

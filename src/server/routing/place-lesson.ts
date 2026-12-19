@@ -5,6 +5,7 @@ import { enrollments, instructorLeave, lessons, routes, users, vehicles } from "
 import { formatTime } from "@/lib/format";
 import { notify } from "@/server/notify";
 import { conflictMessage, findConflicts, type Conflict } from "../scheduling/conflicts";
+import { candidateInstructors, isFemale, NO_FEMALE_INSTRUCTOR } from "../scheduling/instructor-rules";
 import { lessonMinutesFor, ymd, type Shift } from "../scheduling/rules";
 import type { Busy } from "./reroute-plan";
 import { placeOnRoute, routeSlots, type RouteSlot, type SlotCar, type SlotInstructor, type SlotRoute } from "./route-slots";
@@ -27,7 +28,7 @@ async function loadDay(day: Date, excludeLessonId?: string) {
 
   const [fleet, people, leave, dayLessons, routeRows] = await Promise.all([
     db.select().from(vehicles).where(eq(vehicles.type, "car")),
-    db.select({ id: users.id, name: users.name, shift: users.shift }).from(users).where(and(eq(users.role, "instructor"), eq(users.active, true))),
+    db.select({ id: users.id, name: users.name, shift: users.shift, gender: users.gender }).from(users).where(and(eq(users.role, "instructor"), eq(users.active, true))),
     db.select({ id: instructorLeave.instructorId }).from(instructorLeave).where(and(lte(instructorLeave.fromDate, key), gte(instructorLeave.toDate, key))),
     db
       .select({ l: lessons, learnerId: enrollments.studentId })
@@ -61,7 +62,7 @@ async function loadDay(day: Date, excludeLessonId?: string) {
       };
     });
   const cars: SlotCar[] = [...running.values()].map((v) => ({ id: v.id, odometerKm: v.odometerKm }));
-  const instructors: SlotInstructor[] = people.map((p) => ({ id: p.id, name: p.name, shift: p.shift as Shift | null, onLeave: onLeave.has(p.id) }));
+  const instructors: SlotInstructor[] = people.map((p) => ({ id: p.id, name: p.name, shift: p.shift as Shift | null, onLeave: onLeave.has(p.id), female: isFemale(p.gender) }));
   const busy: Busy[] = rows.map((r) => ({
     lessonId: r.l.id,
     instructorId: r.l.instructorId,
@@ -127,6 +128,8 @@ export async function placeCarLesson(input: {
   vehicleId?: string | null;
   /** Who is preferred when nothing is explicit (the learner's own instructor). */
   preferredInstructorId?: string | null;
+  /** The learner asked for a woman instructor. Applies when no instructor is chosen explicitly. */
+  wantsFemale?: boolean;
   excludeLessonId?: string;
   now?: Date;
 }): Promise<PlaceResult> {
@@ -141,13 +144,15 @@ export async function placeCarLesson(input: {
     busy: data.busy,
     learnerId: input.learnerId,
     vehicleId: input.vehicleId,
+    wantsFemale: !input.instructorId && !!input.wantsFemale,
     notBefore: input.now ?? new Date(),
   };
-  const placed = placeOnRoute({ ...shared, startsAt: input.startsAt, instructorId: input.instructorId ?? input.preferredInstructorId, preferredInstructorId: input.preferredInstructorId });
+  const placed = placeOnRoute({ ...shared, startsAt: input.startsAt, instructorId: input.instructorId ?? (shared.wantsFemale ? undefined : input.preferredInstructorId), preferredInstructorId: input.preferredInstructorId });
   if (!placed.ok) {
     const next = placed.next.map((s) => ({ ...s, label: label(s, data.carName.get(s.vehicleId)!) })) as SlotLabel[];
     const list = fmtNext(next).map((n) => n.label).join(", ");
-    return { ok: false, error: `No route can take a lesson at ${formatTime(input.startsAt)}.${list ? ` Next times that fit: ${list}.` : " No other time fits that day."}`, conflicts: [], next: fmtNext(next) };
+    const what = shared.wantsFemale ? "No route with a woman instructor can take" : "No route can take";
+    return { ok: false, error: `${what} a lesson at ${formatTime(input.startsAt)}.${list ? ` Next times that fit: ${list}.` : " No other time fits that day."}`, conflicts: [], next: fmtNext(next) };
   }
   const { slot } = placed;
   // The shared conflict rule always has the last word.
@@ -159,24 +164,42 @@ export async function placeCarLesson(input: {
   return { ok: true, vehicleId: slot.vehicleId, instructorId: slot.instructorId, routeId: route.id, joined: false };
 }
 
-export type ScooterResult = { ok: true; vehicleId: string } | { ok: false; error: string; conflicts: Conflict[] };
+export type ScooterResult = { ok: true; vehicleId: string; instructorId: string } | { ok: false; error: string; conflicts: Conflict[] };
 
-/** A scooter class (the learner comes to the school): needs a running scooter free at that time. The wanted one first, else any spare. */
-export async function placeScooterLesson(input: { startsAt: Date; durationMinutes: number; instructorId: string; vehicleId?: string | null; excludeLessonId?: string }): Promise<ScooterResult> {
+/**
+ * A scooter class (the learner comes to the school): needs a running scooter and a free instructor at that time.
+ * An explicit `instructorId` is the only one tried. Otherwise the learner's own (`preferredInstructorId`), or when they asked
+ * for a woman instructor any free woman instructor (their own first). The wanted scooter first, else any spare.
+ */
+export async function placeScooterLesson(input: {
+  startsAt: Date;
+  durationMinutes: number;
+  instructorId?: string | null;
+  preferredInstructorId?: string | null;
+  wantsFemale?: boolean;
+  vehicleId?: string | null;
+  excludeLessonId?: string;
+}): Promise<ScooterResult> {
   const db = await getDb();
   const day = ymd(input.startsAt);
+  const people = await db.select({ id: users.id, gender: users.gender }).from(users).where(and(eq(users.role, "instructor"), eq(users.active, true)));
+  const candidates = candidateInstructors({ explicitId: input.instructorId, preferredId: input.preferredInstructorId, wantsFemale: input.wantsFemale, instructors: people });
+  if (!candidates.length) return { ok: false, error: input.wantsFemale && !input.instructorId ? NO_FEMALE_INSTRUCTOR : "Pick an instructor.", conflicts: [] };
   const scooters = (await db.select().from(vehicles).where(eq(vehicles.type, "two_wheeler")).orderBy(asc(vehicles.odometerKm))).filter((v) => isRunning(v, day));
   const ordered = [...scooters].sort((a, b) => Number(b.id === input.vehicleId) - Number(a.id === input.vehicleId));
   let last: Conflict[] = [];
-  for (const v of ordered) {
-    const conflicts = await findConflicts({ startsAt: input.startsAt, durationMinutes: input.durationMinutes, instructorId: input.instructorId, vehicleId: v.id, excludeLessonId: input.excludeLessonId });
-    if (!conflicts.length) return { ok: true, vehicleId: v.id };
-    last = conflicts;
+  for (const instructorId of candidates) {
+    for (const v of ordered) {
+      const conflicts = await findConflicts({ startsAt: input.startsAt, durationMinutes: input.durationMinutes, instructorId, vehicleId: v.id, excludeLessonId: input.excludeLessonId });
+      if (!conflicts.length) return { ok: true, vehicleId: v.id, instructorId };
+      last = conflicts;
+    }
   }
   if (!ordered.length) return { ok: false, error: "No scooter is running.", conflicts: [{ kind: "vehicle_unavailable" }] };
   // The conflict is the instructor's (or the hours) when every scooter reports it; otherwise no scooter is free then.
   const onlyInstructor = last.every((c) => c.kind !== "vehicle_busy");
-  return { ok: false, error: onlyInstructor ? [...new Set(last.map((c) => conflictMessage[c.kind]))].join(" ") : "No running scooter is free at that time.", conflicts: last };
+  const female = !!input.wantsFemale && !input.instructorId;
+  return { ok: false, error: female ? NO_FEMALE_INSTRUCTOR : onlyInstructor ? [...new Set(last.map((c) => conflictMessage[c.kind]))].join(" ") : "No running scooter is free at that time.", conflicts: last };
 }
 
 /**
@@ -202,6 +225,9 @@ export async function closeGap(routeId: string | null, removed: { id: string; st
   if (later.some((r) => r.l.startsAt.getTime() - shift < now.getTime())) return;
   for (const r of later) {
     const startsAt = new Date(r.l.startsAt.getTime() - shift);
+    // Pulling a turn earlier must not land it on the same instructor or car at that time (turns before it have already moved).
+    const clash = await findConflicts({ startsAt, durationMinutes: r.l.durationMinutes, instructorId: r.l.instructorId, vehicleId: r.l.vehicleId, excludeLessonId: r.l.id });
+    if (clash.length) continue;
     await db.update(lessons).set({ startsAt, reminderSentAt: null }).where(eq(lessons.id, r.l.id));
     const body = `A lesson on your route was cancelled, so your turn now starts at ${formatTime(startsAt)} on ${ymd(startsAt)} (was ${formatTime(r.l.startsAt)}).`;
     if (r.studentId) await notify(r.studentId, { kind: "lesson_moved", title: "Your lesson time changed", body, href: "/student" });

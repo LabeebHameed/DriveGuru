@@ -7,6 +7,7 @@ import { leads, lessons, users, vehicles } from "@/db/schema";
 import { requireRole } from "@/server/auth/session";
 import { hasPickupPoint, placeCarLesson, placeScooterLesson } from "@/server/routing/place-lesson";
 import { findConflicts, conflictMessage } from "@/server/scheduling/conflicts";
+import { instructorAllowed } from "@/server/scheduling/instructor-rules";
 import { lessonMinutesFor } from "@/server/scheduling/rules";
 import { firstError, formToObject } from "../students/form-data";
 import type { FormState } from "../students/form-state";
@@ -44,8 +45,10 @@ export async function bookTrial(_prev: FormState, formData: FormData): Promise<F
   const v = parsed.data;
   const db = await getDb();
   const [lead] = await db.select().from(leads).where(eq(leads.id, v.leadId));
-  const [instructor] = await db.select({ role: users.role, active: users.active }).from(users).where(eq(users.id, v.instructorId));
+  const [instructor] = await db.select({ role: users.role, active: users.active, gender: users.gender }).from(users).where(eq(users.id, v.instructorId));
   if (!lead || !instructor || instructor.role !== "instructor" || !instructor.active) return { error: "Enquiry or instructor not found." };
+  // A lead who asked for a woman instructor only gets one (same rule as the free-slot search).
+  if (!instructorAllowed(lead.wantsFemaleInstructor, instructor.gender)) return { error: `${lead.name} asked for a woman instructor. Pick a woman instructor.` };
 
   const startsAt = slotStart(v.date, v.time);
   if (startsAt.getTime() < Date.now()) return { error: "Pick a time in the future." };

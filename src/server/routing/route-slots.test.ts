@@ -109,3 +109,25 @@ describe("placeOnRoute", () => {
     expect(placeOnRoute({ ...input, startsAt: at(9, 0), instructorId: "b" })).toMatchObject({ ok: true, slot: { instructorId: "b" } });
   });
 });
+
+describe("routeSlots: learner asked for a woman instructor", () => {
+  const r1 = two("r1", "c1");
+  const withWomen = (female: Record<string, boolean>) => people(["i-r1", "i-spare"]).map((p) => ({ ...p, female: female[p.id] ?? false }));
+
+  it("offers only routes driven by a woman (and new routes with a woman)", () => {
+    const input = (wantsFemale: boolean, female: Record<string, boolean>) =>
+      base([r1], { cars: [{ id: "c2", odometerKm: 1 }], instructors: withWomen(female), wantsFemale });
+    const joins = (slots: ReturnType<typeof routeSlots>) => slots.filter((s) => s.routeId === "r1").length;
+    expect(joins(routeSlots(input(false, {})))).toBe(1);
+    expect(joins(routeSlots(input(true, {})))).toBe(0);
+    expect(joins(routeSlots(input(true, { "i-r1": true })))).toBe(1);
+    const fresh = routeSlots(input(true, { "i-spare": true })).filter((s) => s.routeId === null);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every((s) => s.instructorId === "i-spare")).toBe(true);
+  });
+
+  it("placeOnRoute refuses a time no woman can take", () => {
+    const placed = placeOnRoute({ ...base([r1], { instructors: withWomen({}), wantsFemale: true }), startsAt: at(8, 30) });
+    expect(placed.ok).toBe(false);
+  });
+});

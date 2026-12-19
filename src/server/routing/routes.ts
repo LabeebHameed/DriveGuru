@@ -5,7 +5,7 @@ import { getDb } from "@/db/client";
 import { courses, enrollments, instructorLeave, leads, lessons, routes, users, vehicleAssignments, vehiclePositions, vehicles } from "@/db/schema";
 import { isInServiceArea } from "../geo/service-area";
 import type { LatLng } from "../geo/school";
-import { withinShift, ymd, type Shift } from "../scheduling/rules";
+import { startOfIstDay, withinShift, ymd, type Shift } from "../scheduling/rules";
 import { directions as defaultDirections, type Directions } from "./directions";
 import { departAt, returnAt } from "./depot";
 import { etaForStop, type StopEta } from "./eta";
@@ -82,11 +82,8 @@ export type RouteView = {
   position: { lat: number; lng: number; recordedAt: Date; speedKmh: number | null; heading: number | null } | null;
 };
 
-export const startOfDay = (d: Date) => {
-  const s = new Date(d);
-  s.setHours(0, 0, 0, 0);
-  return s;
-};
+/** IST midnight of the day containing `d`. */
+export const startOfDay = (d: Date) => startOfIstDay(d);
 
 /** Every lesson of a day as a stop (all kinds and statuses; `buildRoute` filters). */
 export async function loadDayStops(day: Date): Promise<DayStop[]> {

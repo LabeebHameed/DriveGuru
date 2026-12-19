@@ -3,6 +3,8 @@ import { SCHOOL, type LatLng } from "../geo/school";
 import { estimateLeg } from "./leg";
 import { nearestNeighbour } from "./order";
 import { MAX_RIDERS } from "./route";
+import { instructorAllowed } from "../scheduling/instructor-rules";
+import { withinSchoolHours, withinShift, ymd, type Shift } from "../scheduling/rules";
 import { shiftBounds, type RouteShift } from "./shift";
 
 /**
@@ -18,8 +20,13 @@ export type PlanLesson = {
   durationMinutes: number;
   instructorId: string;
   learnerId?: string | null;
+  /** The learner (or trial lead) asked for a woman instructor: only a woman may take this turn over. */
+  wantsFemale?: boolean;
   pickup: LatLng | null;
 };
+
+/** What the planner needs to know about an instructor who may take a turn over. */
+export type PlanInstructor = { female: boolean; shift: Shift | null; /** Inclusive YYYY-MM-DD ranges. */ leave: { from: string; to: string }[] };
 
 /** A route that still has to run (planned, or active when it is not the broken car's). Lessons are the scheduled ones on it. */
 export type PlanRoute = {
@@ -48,6 +55,8 @@ export type RerouteInput = {
   scooterLessons?: PlanLesson[];
   vehicles: PlanVehicle[];
   busy: Busy[];
+  /** Instructors by id (gender, shift, leave). Without an entry (or the map) an instructor's gender, leave and shift are not checked. */
+  instructors?: Record<string, PlanInstructor>;
   /** Cars an instructor usually drives, most used first. */
   usualCars?: Record<string, string[]>;
   /** Minutes to drive between two points (default: the offline estimate). */
@@ -84,6 +93,19 @@ const dayOf = (date: string) => {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y!, m! - 1, d!);
 };
+
+/**
+ * Can this instructor take the turn over: a woman when the learner asked for one, off leave, inside their shift and school hours.
+ * Unknown instructors pass unless the learner asked for a woman (then gender must be known).
+ */
+export function instructorCanTake(instructors: RerouteInput["instructors"], instructorId: string, lesson: Pick<PlanLesson, "wantsFemale">, startsAt: Date, durationMinutes: number): boolean {
+  const info = instructors?.[instructorId];
+  if (!info) return !lesson.wantsFemale;
+  if (!instructorAllowed(lesson.wantsFemale, info.female ? "female" : null)) return false;
+  const day = ymd(startsAt);
+  if (info.leave.some((l) => l.from <= day && day <= l.to)) return false;
+  return withinSchoolHours(startsAt, durationMinutes) && withinShift(info.shift, startsAt, durationMinutes);
+}
 
 /** Time the car reaches each stop's door (`stops` in turn order; null for a stop with no pin), and when it is back at the school. */
 export function routeTimes(
@@ -195,6 +217,8 @@ export function planReroute(input: RerouteInput): ReroutePlan {
         const start = new Date(Math.max(endOf(sorted.at(-1)!).getTime(), input.from.getTime()));
         const turn: PlanLesson = { ...l, startsAt: start, instructorId: target.instructorId ?? l.instructorId };
         const end = endOf(turn);
+        // The instructor of that route must be allowed to teach this learner at that time.
+        if (!instructorCanTake(input.instructors, turn.instructorId, l, start, l.durationMinutes)) continue;
         const own = new Set([...target.lessons.map((x) => x.id), l.id]);
         const free = !busy.some((b) =>
           clash(b, own, start, end, { instructorId: target.instructorId, vehicleId: target.vehicleId, learnerId: l.learnerId }),
