@@ -1,6 +1,6 @@
 // QR version 2-L, byte mode, mask 0. One block of 34 data and 10 parity bytes.
-export function qrImage(token: string) {
-  if (!/^[\w-]{22}$/.test(token)) throw new Error("Expected a 128-bit base64url token");
+function qrPath(token: string) {
+  if (!/^DG1:[\w-]{22}$/.test(token)) throw new Error("Expected a DriveGuru vehicle sticker");
   const bits = (n: number, length: number) => n.toString(2).padStart(length, "0");
   const payload = "0100" + bits(token.length, 8)
     + Array.from(token, c => bits(c.charCodeAt(0), 8)).join("") + "0000";
@@ -58,6 +58,24 @@ export function qrImage(token: string) {
     upwards = !upwards;
   }
   const path = grid.map((row,y) => row.map((dark,x) => dark ? `M${x} ${y}h1v1h-1z` : "").join("")).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="330" height="330" viewBox="-4 -4 33 33"><rect x="-4" y="-4" width="33" height="33" fill="white"/><path d="${path}"/></svg>`;
+  return path;
+}
+
+function escapeText(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+export function stickerImage(code: string, model: string, registration: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="520" viewBox="0 0 400 520">
+    <rect width="400" height="520" fill="white"/>
+    <rect x="4" y="4" width="392" height="512" rx="22" fill="none" stroke="#17603f" stroke-width="5"/>
+    <g font-family="sans-serif" text-anchor="middle">
+      <text x="200" y="47" font-size="28" font-weight="bold" fill="#17603f">DriveGuru</text>
+      <text x="200" y="77" font-size="18">Scan in the student app</text>
+      <path transform="translate(75 120) scale(10)" d="${qrPath(code)}"/>
+      <text x="200" y="434" font-size="32" font-weight="bold">${escapeText(registration)}</text>
+      <text x="200" y="477" font-size="24">${escapeText(model)}</text>
+    </g>
+  </svg>`;
   return "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
 }

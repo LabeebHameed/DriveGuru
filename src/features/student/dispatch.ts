@@ -25,11 +25,6 @@ export async function sendPickup(lesson: string, vehicle: string, label: string,
   const [car] = await db.select().from(vehicles)
     .where(and(eq(vehicles.id, vehicle), eq(vehicles.status, "available")));
   if (!car) return false;
-  const pickup = { label, route, model: car.name, registration: car.regNumber };
+  const pickup = { vehicleId: car.id, label, route, model: car.name, registration: car.regNumber };
   return checkIns.send({ ...row, lesson, pickup }, arrived);
-}
-
-export async function scanPickup(lesson: string, token: string) {
-  const row = await assignment(lesson);
-  return !!row && checkIns.scan(row.student, row.instructor, lesson, token);
 }

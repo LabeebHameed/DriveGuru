@@ -3,31 +3,21 @@ import { MapPin, ArrowUpRight } from "lucide-react";
 import { getStudentDashboard } from "@/features/student/queries";
 import { lessonTime } from "@/features/student/report";
 import { requireRole } from "@/server/auth/session";
-import type { Pickup } from "@/features/student/check-in";
+import { getDemoPickup } from "@/features/student/demo";
+import { StickerSamples } from "./sticker-samples";
 
 import { RouteMap } from "./route-map";
 import { CarModel } from "./car-model";
 
 export const metadata = { title: "My course" };
 
-const demoPickup: Pickup = {
-  label: "Shaniwar Wada · Main gate",
-  model: "Maruti Swift",
-  registration: "KA01CD5678",
-  route: [
-    [73.8528, 18.5196], [73.8532, 18.51975], [73.8537, 18.5201],
-    [73.8542, 18.52065], [73.85465, 18.5209], [73.8552, 18.52105],
-    [73.8559, 18.52106], [73.85595, 18.52072],
-  ],
-};
-
 export default async function Home() {
   const { sub } = await requireRole("student");
   const data = await getStudentDashboard(sub);
   if (!data) return <p>No active course.</p>;
   const { progress, next } = data;
-  const demo = !data.pickup && process.env.NODE_ENV === "development" && data.vehicleType === "car";
-  const pickup = data.pickup ?? (demo ? demoPickup : undefined);
+  const demo = !data.pickup && next ? await getDemoPickup(data.vehicleType) : null;
+  const pickup = data.pickup ?? demo;
   return <>
     <Link href="/student/progress" className="relative grid gap-2 rounded-3xl bg-primary p-6 text-primary-foreground">
       <ArrowUpRight className="absolute top-5 right-5" />
@@ -59,6 +49,7 @@ export default async function Home() {
         </div>
       </>}
     </section>
+    {demo && <StickerSamples pickup={demo} />}
     {data.upNext.length > 0 && <section><h2 className="font-semibold">Coming up</h2>
       <ul className="divide-y">{data.upNext.map(row =>
         <li key={row.id} className="flex justify-between py-3 text-sm">{lessonTime(row.startsAt)} <span>{row.instructor}</span></li>)}</ul>

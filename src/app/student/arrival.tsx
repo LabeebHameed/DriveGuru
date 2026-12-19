@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { CarFront, CircleCheck, ScanLine } from "lucide-react";
-import Image from "next/image";
+import { VehicleScanner } from "./vehicle-scanner";
 import { Button } from "@/components/ui/button";
 import { arrivalStatus } from "./actions";
 
@@ -22,6 +22,7 @@ function Countdown({ expires }: { expires: number }) {
 export function Arrival() {
   const [status, setStatus] = useState<Status>(null);
   const [hiddenId, setHiddenId] = useState("");
+  const [mismatch, setMismatch] = useState("");
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -85,6 +86,7 @@ export function Arrival() {
       const result = await arrivalStatus(command);
       if (ticket !== version.current) return;
       setStatus(result);
+      setMismatch(result?.mismatch ? result.id : "");
       setExpired(!result && command.kind === "scan");
       setError(false);
     } catch {
@@ -109,10 +111,10 @@ export function Arrival() {
         <div role="status">
           <p className="text-xs font-medium text-primary">Verification demo</p>
           <p className="font-medium">
-            {started ? `Class started with ${status.name}` :
+            {started ? `Vehicle verified · Class started with ${status.name}` :
               declined ? "You declined the pickup." :
               ready ? "Waiting for a scan" :
-              expired ? "QR code expired" : "Try a lesson check-in"}
+              expired ? "Check-in expired or assignment changed" : "Try a lesson check-in"}
           </p>
           {started && <p className="text-xs text-muted-foreground">Demo only · Your lesson count hasn’t changed.</p>}
         </div>
@@ -121,7 +123,7 @@ export function Arrival() {
             <CircleCheck /> Reset demo
           </Button>
         ) : ready ? (
-          <Button onClick={() => setHiddenId("")}><ScanLine /> Show lesson QR</Button>
+          <Button onClick={() => setHiddenId("")}><ScanLine /> Scan vehicle</Button>
         ) : (
           <Button disabled={busy} onClick={() => run({ kind: "start" })}>
             <CarFront /> {declined || expired ? "Try again" : "Simulate arrival"}
@@ -129,10 +131,11 @@ export function Arrival() {
         )}
       </section>
     )}
-    {!status?.demo && started && <p role="status" className="mb-4 rounded-xl bg-accent-tint p-4 text-primary">Class started with {status.name}</p>}
+    {!status?.demo && started && <p role="status" className="mb-4 rounded-xl bg-accent-tint p-4 text-primary">{status.registration} verified · Class started with {status.name}</p>}
+    {expired && !showDemo && <p role="alert">Check-in expired or vehicle changed. Ask your instructor to resend.</p>}
     {error && !open && <p role="alert">Could not refresh check-in. Retrying…</p>}
     {!showDemo && ready && !open &&
-      <Button className="mb-4" onClick={() => setHiddenId("")}>Show lesson QR</Button>}
+      <Button className="mb-4" onClick={() => setHiddenId("")}>Scan vehicle</Button>}
     <dialog ref={dialog} aria-labelledby="arrival-title" onCancel={event => {
       event.preventDefault();
       if (ready) setHiddenId(status.id);
@@ -141,17 +144,24 @@ export function Arrival() {
       className="m-auto max-h-[90svh] w-[min(92vw,23rem)] rounded-3xl bg-card p-6 text-center text-foreground backdrop:bg-black/50">
       {status?.demo && <p className="mb-2 text-xs font-medium text-primary">Verification demo</p>}
       <h2 id="arrival-title" aria-live="polite" className="text-xl font-semibold">
-        {ready ? "Your lesson QR" : `${status?.name} has arrived`}
+        {ready ? "Scan vehicle sticker" : `${status?.name} has arrived`}
       </h2>
-      {ready && status.image ? <>
-        <Image className="mx-auto" unoptimized src={status.image} width={264} height={264} alt="One-time lesson QR code" />
-        <p className="text-sm">Show {status.name} this code. Expires in <Countdown expires={status.expires} /></p>
-        {status.demo && <Button className="mt-5 w-full" disabled={busy} onClick={() => run({ kind: "scan", id: status.id })}>
-          <ScanLine /> Simulate instructor scan
-        </Button>}
-        <Button variant="outline" className="mt-3 w-full" onClick={() => setHiddenId(status.id)}>Hide code</Button>
+      {ready ? <>
+        <p className="mt-2 text-sm">{status.model} · <strong>{status.registration}</strong></p>
+        {busy ? <p role="status" className="my-5">Checking vehicle…</p> :
+          mismatch === status.id ? (
+            <div className="mt-4">
+              <p role="alert" className="mb-3 rounded-xl bg-bad-tint p-3 text-sm text-bad">
+                Vehicle mismatch. Do not board. Check the registration and scan the assigned vehicle.
+              </p>
+              <Button onClick={() => setMismatch("")}>Scan again</Button>
+            </div>
+          ) : open && <VehicleScanner key={status.id} demo={status.demo}
+            scan={code => run({ kind: "scan", id: status.id, code })} />}
+        <p className="mt-3 text-xs">Check-in expires in <Countdown expires={status.expires} /></p>
+        <Button variant="outline" className="mt-3 w-full" onClick={() => setHiddenId(status.id)}>Close scanner</Button>
       </> : <>
-        <p className="my-4">Are you ready to start your lesson?</p>
+        <p className="my-4">Ready to scan the sticker on {status?.model} · {status?.registration}?</p>
         <div className="grid grid-cols-2 gap-3">
           <Button disabled={busy} variant="outline" onClick={() => answer(false)}>No</Button>
           <Button disabled={busy} onClick={() => answer(true)}>Yes</Button>

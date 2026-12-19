@@ -1,7 +1,8 @@
-import { randomUUID, randomBytes } from "node:crypto";
-import { qrImage } from "./qr";
+import { randomUUID } from "node:crypto";
+import { stickerCode } from "./sticker";
 
 export type Pickup = {
+  vehicleId: string;
   label: string;
   // Ordered [longitude, latitude] pairs from the vehicle to the waiting point.
   route: [number, number][];
@@ -18,8 +19,7 @@ type Request = {
   pickup: Pickup;
   expires: number;
   phase: "waiting" | "prompt" | "declined" | "ready" | "started";
-  token?: string;
-  image?: string;
+
 };
 
 export class CheckIns {
@@ -53,26 +53,21 @@ export class CheckIns {
       record.phase = "declined";
       return true;
     }
-    const token = randomBytes(16).toString("base64url");
-    record.image = qrImage(token);
-    record.token = token;
     record.phase = "ready";
-    record.expires = Date.now() + 120_000;
+    record.expires = Date.now() + 5 * 60_000;
     return true;
   }
 
-  scan(student: string, instructor: string, lesson: string, token: string) {
+  scan(student: string, id: string, code: string) {
     const record = this.current(student);
-    if (!record || record.phase !== "ready" || record.instructor !== instructor ||
-        record.lesson !== lesson || record.token !== token) return false;
-    delete record.token;
-    delete record.image;
+    if (!record || record.id !== id || record.phase !== "ready") return "expired";
+    if (code !== stickerCode(record.pickup.vehicleId)) return "mismatch";
     record.phase = "started";
     record.expires = Date.now() + 2 * 60 * 60_000;
-    return true;
+    return "verified";
   }
 }
 
 // Local development only. Shared deployments need a transactional store.
-const runtime = globalThis as typeof globalThis & { driveGuruCheckIns?: CheckIns };
-export const checkIns = runtime.driveGuruCheckIns ??= new CheckIns();
+const runtime = globalThis as typeof globalThis & { vehicleCheckIns?: CheckIns };
+export const checkIns = runtime.vehicleCheckIns ??= new CheckIns();
