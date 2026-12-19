@@ -1,51 +1,43 @@
 import { expect, test, vi } from "vitest";
 import { CheckIns } from "./check-in";
 import { dailyStats } from "./report";
-import { stickerCode } from "./sticker";
+import { schoolBounds } from "./report";
 
-const vehicleId = "de305d54-75b4-431b-adb2-eb6b9e546014";
 const input = {
   student: "s", instructor: "i", lesson: "l", name: "Dawn",
-  pickup: { vehicleId, label: "Gate", route: [], model: "Swift", registration: "123" },
+  pickup: { vehicleId: "car", assigned: "first", label: "Gate", route: [], model: "Swift", registration: "123" },
 };
-const code = stickerCode(vehicleId);
 
-test("only the enrolled student with the matching sticker starts once", () => {
+test("only the addressed student can respond, with a new invitation after a decline", () => {
   const store = new CheckIns();
   store.send(input, true);
   const record = store.current("s")!;
-  expect(store.scan("s", record.id, code)).toBe("expired");
   expect(store.answer("other", record.id, true)).toBe(false);
-  store.answer("s", record.id, true);
-  expect(store.scan("other", record.id, code)).toBe("expired");
-  expect(store.scan("s", "old", code)).toBe("expired");
-  expect(store.scan("s", record.id, "123")).toBe("mismatch");
-  expect(store.scan("s", record.id, stickerCode(vehicleId.replace("014", "015")))).toBe("mismatch");
-  expect(record.phase).toBe("ready");
-  expect(store.scan("s", record.id, code)).toBe("verified");
-  expect(record.phase).toBe("started");
-  expect(store.scan("s", record.id, code)).toBe("expired");
+  expect(store.answer("s", record.id, false)).toBe(true);
+  expect(store.answer("s", record.id, true)).toBe(false);
+  expect(store.send(input, true)).toBe(true);
+  const second = store.current("s")!;
+  expect(store.answer("s", second.id, true)).toBe(true);
+  expect(store.send(input, true)).toBe(false);
+  expect(second.phase).toBe("ready");
+  store.clear("s", record.id);
+  expect(store.current("s")).toBe(second);
 });
 
-test("the same sticker works across lessons but never for a declined or expired check-in", () => {
+test("reassigning a vehicle invalidates the old invitation and new invitations expire", () => {
   const store = new CheckIns();
   store.send(input, true);
   const first = store.current("s")!;
-  store.answer("s", first.id, false);
-  expect(store.scan("s", first.id, code)).toBe("expired");
-  for (const lesson of ["a", "b", "c"]) {
-    store.send({ ...input, lesson }, true);
-    const record = store.current("s")!;
-    store.answer("s", record.id, true);
-    if (lesson === "c") {
-      vi.spyOn(Date, "now").mockReturnValueOnce(record.expires);
-      expect(store.scan("s", record.id, code)).toBe("expired");
-      vi.restoreAllMocks();
-    } else {
-      expect(store.scan("s", record.id, code)).toBe("verified");
-      store.clear("s", record.id);
-    }
-  }
+  expect(store.send({...input, pickup: {...input.pickup, assigned: "second"}}, true)).toBe(true);
+  expect(store.answer("s", first.id, true)).toBe(false);
+  const record = store.current("s")!;
+  vi.spyOn(Date, "now").mockReturnValueOnce(record.expires);
+  expect(store.answer("s", record.id, true)).toBe(false);
+  vi.restoreAllMocks();
+});
+
+test("instructors and students use Pune midnight even on a UTC server", () => {
+  expect(schoolBounds(new Date("2026-05-10T19:00Z")).start.toISOString()).toBe("2026-05-10T18:30:00.000Z");
 });
 
 test("daily totals use Pune dates and completed durations", () => {

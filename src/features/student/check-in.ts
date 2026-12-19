@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { stickerCode } from "./sticker";
+
 
 export type Pickup = {
   vehicleId: string;
+  assigned: string;
   label: string;
   // Ordered [longitude, latitude] pairs from the vehicle to the waiting point.
   route: [number, number][];
@@ -18,8 +19,7 @@ type Request = {
   name: string;
   pickup: Pickup;
   expires: number;
-  phase: "waiting" | "prompt" | "declined" | "ready" | "started";
-
+  phase: "waiting" | "prompt" | "declined" | "ready";
 };
 
 export class CheckIns {
@@ -38,7 +38,9 @@ export class CheckIns {
 
   send(input: Pick<Request, "lesson" | "student" | "instructor" | "name" | "pickup">, arrived: boolean) {
     const previous = this.current(input.student);
-    if (previous && !["waiting", "declined"].includes(previous.phase)) return false;
+    if (previous && previous.pickup.assigned === input.pickup.assigned &&
+        previous.pickup.vehicleId === input.pickup.vehicleId &&
+        !["waiting", "declined"].includes(previous.phase)) return false;
     this.records.set(input.student, {
       ...input, id: randomUUID(), phase: arrived ? "prompt" : "waiting",
       expires: Date.now() + (arrived ? 5 : 60) * 60_000,
@@ -58,14 +60,6 @@ export class CheckIns {
     return true;
   }
 
-  scan(student: string, id: string, code: string) {
-    const record = this.current(student);
-    if (!record || record.id !== id || record.phase !== "ready") return "expired";
-    if (code !== stickerCode(record.pickup.vehicleId)) return "mismatch";
-    record.phase = "started";
-    record.expires = Date.now() + 2 * 60 * 60_000;
-    return "verified";
-  }
 }
 
 // Local development only. Shared deployments need a transactional store.

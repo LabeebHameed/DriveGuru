@@ -12,3 +12,8 @@ export function dailyStats(rows: Row[], date: string) {
   const done = rows.filter(row => row.status === "completed" && schoolDay(row.startsAt) === date);
   return { count: done.length, minutes: done.reduce((sum, row) => sum + row.durationMinutes, 0) };
 }
+
+export function schoolBounds(now = new Date()) {
+  const start = new Date(schoolDay(now) + "T00:00:00+05:30");
+  return { start, end: new Date(start.getTime() + 86400000) };
+}

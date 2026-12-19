@@ -9,20 +9,6 @@ export type LicenceRecord = {
   learnerDate: string | null;
 };
 
-export function demoTests(issued: string, vehicle: string): LicenceRecord {
-  const day = new Date(issued);
-  const afterDays = (days: number) => new Date(day.getTime() + days * 86400000).toISOString().slice(0, 10);
-  const expiry = new Date(issued);
-  expiry.setUTCMonth(day.getUTCMonth() + 6, 1);
-  const last = new Date(Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth() + 1, 0));
-  expiry.setUTCDate(Math.min(day.getUTCDate(), last.getUTCDate()));
-  return {
-    stage: "test_booked", issued, learnerDate: issued,
-    expires: expiry.toISOString().slice(0, 10), eligible: afterDays(30),
-    finalDate: afterDays(35), attempts: 0, vehicle,
-  };
-}
-
 export function testStatus(record: LicenceRecord, today: string) {
   const { stage, issued, expires, eligible, finalDate } = record;
   const passed = stage === "test_passed" || stage === "dl_issued";

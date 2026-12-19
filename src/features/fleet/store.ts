@@ -1,3 +1,4 @@
+import { schoolBounds } from "@/features/student/report";
 import { and, asc, eq, gte, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
@@ -8,7 +9,7 @@ export async function fleetFor(sub: string) {
   const db = await getDb();
   const fleet = await db.select().from(v).where(ne(v.status,"retired")).orderBy(asc(v.name));
   const riders = await db.select({ id:p.lesson, name:users.name, confirmed:p.confirmed, driving:p.driving,
-    finished:p.finished, count:courses.lessonCount }).from(p).innerJoin(v,eq(v.id,p.vehicle))
+    finished:p.finished, minutes:l.durationMinutes }).from(p).innerJoin(v,eq(v.id,p.vehicle))
     .innerJoin(users,eq(users.id,p.student)).innerJoin(l,eq(l.id,p.lesson))
     .innerJoin(enrollments,eq(l.enrollmentId,enrollments.id)).innerJoin(courses,eq(courses.id,enrollments.courseId))
     .where(eq(v.instructor,sub));
@@ -19,7 +20,7 @@ export async function fleetFor(sub: string) {
 export type Fleet = Awaited<ReturnType<typeof fleetFor>>;
 export type Command = "scan"|"repair"|"road"|"cancel"|"release"|"rotate"|"clear"|"confirm"|"reject"|"start"|"finish"|"drop";
 
-export async function operate(role:Role, sub:string, action:Command, id:string, since?:string, lesson?:string) {
+export async function operate(role:Role, sub:string, action:Command, id:string, since?:string, lesson?:string, expectedVehicle?:string) {
   const scan = action==="scan";
   const token = scan ? id.match(/^driveguru:vehicle:([0-9a-f-]{36})$/i)?.[1] : id;
   if (!token || !z.uuid().safeParse(token).success) return "Invalid vehicle QR.";
@@ -40,18 +41,16 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
         await tx.update(v).set({instructor:sub,assigned:new Date()}).where(key);
         return "";
       }
+      if (expectedVehicle !== car.id) return "Wrong vehicle. Check the registration and scan the assigned vehicle.";
       if (role!=="student" || !car.instructor) return "No active instructor for this vehicle.";
-      if (since && since !== car.assigned?.toISOString()) return "Vehicle assignment changed.";
+      if (!lesson || !since || since !== car.assigned?.toISOString()) return "Vehicle assignment changed.";
       if (riders.some(r=>r.student===sub)) return "Already checked in or awaiting approval.";
       if (onboard>=car.capacity) return "No seats available.";
-      const day = new Date();
-      day.setHours(0,0,0,0);
-      const end = new Date(day);
-      end.setDate(day.getDate()+1);
+      const {start:day, end} = schoolBounds();
       const [booking] = await tx.select({id:l.id}).from(l)
         .innerJoin(enrollments,eq(enrollments.id,l.enrollmentId)).innerJoin(courses,eq(courses.id,enrollments.courseId))
         .where(and(eq(enrollments.studentId,sub),eq(enrollments.status,"active"),eq(courses.vehicleType,car.type),
-          lesson ? eq(l.id,lesson) : undefined,eq(l.status,"scheduled"),eq(l.instructorId,car.instructor),gte(l.startsAt,day),lt(l.startsAt,end)))
+          eq(l.id,lesson),eq(l.status,"scheduled"),eq(l.instructorId,car.instructor),gte(l.startsAt,day),lt(l.startsAt,end)))
         .orderBy(asc(l.startsAt)).limit(1).for("update");
       if (!booking) return "No matching lesson today for this instructor and vehicle type.";
       const added = await tx.insert(p).values({lesson:booking.id,vehicle:car.id,student:sub}).onConflictDoNothing().returning();

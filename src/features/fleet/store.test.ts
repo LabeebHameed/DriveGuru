@@ -14,9 +14,11 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   const [a,b,s,t,admin] = ids as [string,string,string,string,string];
   const [car,car2] = await db.insert(vehicles).values(["A","B"].map(regNumber=>({regNumber,type:"car" as const,name:regNumber}))).returning();
   const qr = "driveguru:vehicle:"+car!.qr;
-  const scan = (who:string, code=qr)=>operate(who===a||who===b?"instructor":"student",who,"scan",code);
-  expect(await scan(s)).toBeTruthy();
-  const results = await Promise.all([scan(a),scan(b)]);
+  const bookings = new Map<string,string>();
+  const scan = (who:string, code=qr)=>operate(who===a||who===b?"instructor":"student",who,"scan",code,
+    who===a||who===b ? undefined : since, bookings.get(who), car!.id);
+  expect(await operate("student",s,"scan",qr)).toBeTruthy();
+  const results = await Promise.all([a,b].map(id=>operate("instructor",id,"scan",qr)));
   expect(results.filter(x=>!x)).toHaveLength(1);
   const owner = results[0] ? b : a;
   const since = (await fleetFor(owner)).cars[0]!.since;
@@ -26,9 +28,14 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   const [course] = await db.insert(courses).values({name:"car",vehicleType:"car",priceInr:1,lessonMinutes:30}).returning();
   for (const studentId of [s,t]) {
     const [e] = await db.insert(enrollments).values({courseId:course!.id,studentId}).returning();
-    await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:new Date(),durationMinutes:30});
+    const [lesson] = await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:new Date(),durationMinutes:45}).returning();
+    bookings.set(studentId,lesson!.id);
   }
+  expect(await operate("student",s,"scan",qr,since,bookings.get(t),car!.id)).toBeTruthy();
+  expect(await operate("student",s,"scan",qr,since,bookings.get(s),car2!.id)).toBeTruthy();
+  expect(await scan(s,"driveguru:vehicle:"+car2!.qr)).toContain("Wrong vehicle");
   expect(await scan(s)).toBe("");
+  expect((await fleetFor(owner)).riders[0]?.minutes).toBe(45);
   expect(await scan(s)).toBeTruthy();
   const id = (await fleetFor(owner)).riders[0]!.id;
   expect(await act("start",id)).toBeTruthy();

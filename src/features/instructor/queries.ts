@@ -1,15 +1,13 @@
+import { schoolBounds } from "@/features/student/report";
 import "server-only";
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { courses, enrollments, lessons, users } from "@/db/schema";
 
-/** The instructor's lessons for today (server-local day), earliest first. */
+/** The instructor's lessons for today (Pune time), earliest first. */
 export async function getTodaysLessons(instructorId: string) {
   const db = await getDb();
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
+  const { start, end } = schoolBounds();
 
   return db
     .select({
@@ -17,7 +15,7 @@ export async function getTodaysLessons(instructorId: string) {
       startsAt: lessons.startsAt,
       durationMinutes: lessons.durationMinutes,
       status: lessons.status,
-      student: users.name, lessonCount: courses.lessonCount,
+      student: users.name, vehicleType: courses.vehicleType, lessonCount: courses.lessonCount,
     })
     .from(lessons)
     .innerJoin(enrollments, eq(enrollments.id, lessons.enrollmentId))

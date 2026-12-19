@@ -13,38 +13,17 @@ const levels = [
 
 type Rating = { skill: string; score: 1 | 2 | 3 | 4 | 5 };
 
-const car: Rating[] = [
-  { skill: "Steering", score: 5 },
-  { skill: "Braking", score: 4 },
-  { skill: "Clutch control", score: 3 },
-  { skill: "Reverse parking", score: 2 },
-  { skill: "Hill starts", score: 2 },
-];
-
-const scooter: Rating[] = [
-  { skill: "Balance", score: 4 },
-  { skill: "Throttle control", score: 3 },
-  { skill: "Braking", score: 4 },
-  { skill: "Tight turns", score: 2 },
-];
-
 type Props = {
-  vehicleType: "car" | "two_wheeler";
   completed: number;
   ratings?: Rating[];
   lesson?: { number: number; time: string; instructor: string; minutes: number };
 };
 
-export function Performance({ vehicleType, completed, ratings, lesson }: Props) {
+export function Performance({ completed, ratings, lesson }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const demo = process.env.NODE_ENV === "development" && completed > 0 && !ratings;
   const titleId = useId();
   const label = lesson ? `View performance for lesson ${lesson.number}, ${lesson.time}` : "View driving performance";
-  const examples = vehicleType === "car" ? car : scooter;
-  const offset = (lesson?.number ?? 1) - 1;
-  const skills = ratings ?? (demo ? examples.filter((_, index) =>
-    !lesson || index === offset % examples.length || index === (offset + 1) % examples.length
-  ) : []);
+  const skills = ratings ?? [];
 
   return <>
     <button type="button" title={label} aria-label={label}
@@ -66,9 +45,6 @@ export function Performance({ vehicleType, completed, ratings, lesson }: Props) 
       </div>
       {lesson && <p className="mt-1 text-sm text-muted-foreground">
         {lesson.time} IST · {lesson.minutes} min · {lesson.instructor}
-      </p>}
-      {demo && <p className="mt-3 rounded-xl bg-warn-tint px-3 py-2 text-sm text-warn">
-        Sample ratings for this demo. Your instructor hasn’t recorded scores yet.
       </p>}
       {skills.length ? <>
         <p className="mt-4 text-sm text-muted-foreground">1 = Needs guidance · 5 = Independent</p>

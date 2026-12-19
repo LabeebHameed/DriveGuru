@@ -1,30 +1,32 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, lt, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { lessons, enrollments, users, vehicles } from "@/db/schema";
+import { lessons, enrollments, users, vehicles, courses, pickups } from "@/db/schema";
 import { requireRole } from "@/server/auth/session";
-import { checkIns, type Pickup } from "./check-in";
+import { checkIns } from "./check-in";
+import { schoolBounds } from "./report";
 
-async function assignment(lesson: string) {
+export async function sendPickup(lesson: string, vehicle: string) {
   const { sub } = await requireRole("instructor");
+  const { start, end } = schoolBounds();
   const db = await getDb();
-  const [row] = await db.select({ student: enrollments.studentId, instructor: users.id, name: users.name })
-    .from(lessons)
+  const [row] = await db.select({
+    student: enrollments.studentId, name: users.name, assigned: vehicles.assigned,
+    model: vehicles.name, registration: vehicles.regNumber,
+  }).from(lessons)
     .innerJoin(enrollments, eq(enrollments.id, lessons.enrollmentId))
+    .innerJoin(courses, eq(courses.id, enrollments.courseId))
     .innerJoin(users, eq(users.id, lessons.instructorId))
+    .innerJoin(vehicles, eq(vehicles.instructor, users.id))
+    .leftJoin(pickups, eq(pickups.student, enrollments.studentId))
     .where(and(eq(lessons.id, lesson), eq(lessons.instructorId, sub),
-      eq(lessons.status, "scheduled"), eq(enrollments.status, "active")));
-  return row;
-}
-
-export async function sendPickup(lesson: string, vehicle: string, label: string, route: Pickup["route"], arrived: boolean) {
-  const row = await assignment(lesson);
-  if (!row || !label.trim() || (route.length < 2 && !(arrived && !route.length)) || route.length > 2000 ||
-    route.some(([x,y]) => !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x)>180 || Math.abs(y)>90)) return false;
-  const db = await getDb();
-  const [car] = await db.select().from(vehicles)
-    .where(and(eq(vehicles.id, vehicle), eq(vehicles.instructor,row.instructor), eq(vehicles.status, "available")));
-  if (!car) return false;
-  const pickup = { vehicleId: car.id, label, route, model: car.name, registration: car.regNumber };
-  return checkIns.send({ ...row, lesson, pickup }, arrived);
+      eq(lessons.status, "scheduled"), eq(enrollments.status, "active"),
+      gte(lessons.startsAt, start), lt(lessons.startsAt, end), isNull(pickups.lesson),
+      eq(vehicles.id, vehicle), eq(vehicles.type, courses.vehicleType), eq(vehicles.status, "available")));
+  if (!row?.assigned) return false;
+  return checkIns.send({
+    lesson, student: row.student, name: row.name, instructor: sub,
+    pickup: { vehicleId: vehicle, assigned: row.assigned.toISOString(), label: "Instructor has arrived",
+      route: [], model: row.model, registration: row.registration },
+  }, true);
 }

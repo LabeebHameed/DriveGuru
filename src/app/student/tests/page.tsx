@@ -2,7 +2,7 @@ import { BookOpen, Flag } from "lucide-react";
 import { getLicenceRecord } from "@/features/student/licence";
 import { getStudentDashboard } from "@/features/student/queries";
 import { schoolDay } from "@/features/student/report";
-import { demoTests, testStatus } from "@/features/student/test-details";
+import { testStatus } from "@/features/student/test-details";
 import { requireRole } from "@/server/auth/session";
 
 export const metadata = { title: "My tests" };
@@ -28,10 +28,7 @@ function Details({ rows }: { rows: [string, string][] }) {
 
 export default async function Tests() {
   const { sub } = await requireRole("student");
-  const [course, saved] = await Promise.all([getStudentDashboard(sub), getLicenceRecord(sub)]);
-  const demo = !saved && process.env.NODE_ENV === "development" && course && course.courseName !== "Refresher";
-  const record = saved ?? (demo ? demoTests(schoolDay(course.createdAt),
-    course.vehicleType === "car" ? "Maruti Swift · KA01CD5678" : "Activa 125 · KA01AB1234") : null);
+  const [course, record] = await Promise.all([getStudentDashboard(sub), getLicenceRecord(sub)]);
   const status = record && testStatus(record, schoolDay(new Date()));
   const badge = "ml-auto rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-primary";
 
@@ -40,9 +37,6 @@ export default async function Tests() {
       {course && <p className="text-sm text-primary">{course.courseName}</p>}
       <h1 className="text-3xl font-semibold tracking-tight">My tests</h1>
     </div>
-    {demo && <p className="rounded-xl bg-warn-tint p-3 text-sm text-warn">
-      Demo schedule · These dates and results are examples. Confirm actual appointments with the school.
-    </p>}
     {!record || !status ? <p className="rounded-2xl bg-card p-5">No test details recorded yet. Contact the school for your learner’s or final test schedule.</p> : <>
       <section className="rounded-2xl bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">

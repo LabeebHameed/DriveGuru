@@ -1,4 +1,5 @@
 import "server-only";
+import { schoolDay } from "./report";
 import { checkIns } from "./check-in";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
@@ -38,13 +39,13 @@ export async function getStudentDashboard(studentId: string) {
     finished:pickups.finished, model:vehicles.name, registration:vehicles.regNumber})
     .from(pickups).innerJoin(vehicles,eq(vehicles.id,pickups.vehicle)).where(eq(pickups.student,studentId));
   const request = checkIns.current(studentId);
-  const today = mine.filter(l => l.status === "scheduled" && l.startsAt.toDateString() === now.toDateString());
+  const today = mine.filter(l => l.status === "scheduled" && schoolDay(l.startsAt) === schoolDay(now));
   const active = today.find(l => l.id === ride?.lesson) ?? today.find(l => l.id === request?.lesson) ?? today[0];
-  const [vehicle] = active ? await db.select({vehicleId:vehicles.id, model:vehicles.name, registration:vehicles.regNumber})
+  const [vehicle] = active ? await db.select({vehicleId:vehicles.id, model:vehicles.name, registration:vehicles.regNumber, assigned:vehicles.assigned})
     .from(vehicles).where(and(eq(vehicles.instructor,active.instructorId),eq(vehicles.status,"available"),
       eq(vehicles.type,enrollment.vehicleType))) : [];
   const pickup = request && active && request.lesson === active.id && request.instructor === active.instructorId &&
-    request.pickup.vehicleId === vehicle?.vehicleId ? request.pickup : undefined;
+    request.pickup.vehicleId === vehicle?.vehicleId && request.pickup.assigned === vehicle.assigned?.toISOString() ? request.pickup : undefined;
   return {
     ...enrollment,
     lessons: mine,

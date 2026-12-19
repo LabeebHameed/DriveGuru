@@ -5,7 +5,7 @@ import { getDb } from "@/db/client";
 import { lessons, users, pickups } from "@/db/schema";
 import { requireRole } from "@/server/auth/session";
 import { getTodaysLessons } from "@/features/instructor/queries";
-import { formatDate, formatTime } from "@/lib/format";
+import { startTime } from "@/features/student/schedule";
 import { Home } from "./home";
 
 export const metadata = { title: "Instructor home" };
@@ -30,7 +30,7 @@ export default async function InstructorPage() {
   if (!profile) throw new Error("Instructor profile unavailable");
   const fleet = await fleetFor(sub);
   const today = await getTodaysLessons(sub);
-  return <Home profile={profile} fleet={fleet} date={formatDate(new Date())} attendance={attendance}
-    lessons={today.map(l => ({ id: l.id, name: l.student, time: formatTime(l.startsAt),
+  return <Home profile={profile} fleet={fleet} date={new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })} attendance={attendance}
+    lessons={today.map(l => ({ id: l.id, name: l.student, time: startTime(l.startsAt), vehicleType: l.vehicleType,
       minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status }))} />;
 }

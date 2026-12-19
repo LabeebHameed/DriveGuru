@@ -14,21 +14,21 @@ export function Refresh() {
   const router = useRouter();
   useEffect(() => {
     function refresh() { if (!document.hidden) router.refresh(); }
-    const timer = setInterval(refresh, 12000);
+    const timer = setInterval(refresh, 5000);
     document.addEventListener("visibilitychange",refresh);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange",refresh); };
   },[router]);
   return null;
 }
 
-export function VehicleScan({student=false,disabled=false}:{student?:boolean;disabled?:boolean}) {
+export function VehicleScan({disabled=false}:{disabled?:boolean}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open,setOpen] = useState(false);
   const [busy,start] = useTransition();
   const [error,setError] = useState("");
   return <>
     <button disabled={disabled || busy} className={primary} onClick={()=>{setOpen(true);setError("");dialog.current?.showModal();}}>
-      <ScanLine size={18}/>{student ? "Scan vehicle to check in" : "Scan QR"}
+      <ScanLine size={18}/>Scan QR
     </button>
     <dialog ref={dialog} onClose={()=>setOpen(false)} className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/50">
       <div className="mb-3 flex items-center justify-between"><strong>Scan vehicle QR</strong>

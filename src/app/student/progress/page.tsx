@@ -3,6 +3,7 @@ import { dailyStats, lessonTime, schoolDay } from "@/features/student/report";
 import { requireRole } from "@/server/auth/session";
 import { Button } from "@/components/ui/button";
 
+import { Reschedule } from "../reschedule";
 import { Performance } from "./performance";
 
 export const metadata = { title: "My progress" };
@@ -32,7 +33,7 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
     <section className="grid gap-3 rounded-2xl bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-center gap-x-2">
         <h2 className="font-medium">{done} completed</h2>
-        <Performance completed={done} vehicleType={data.vehicleType} />
+        <Performance completed={done} />
         {left !== null && <span className="ml-auto text-sm text-muted-foreground">{left} remaining</span>}
       </div>
       {total !== null && total > 0 && <progress className="w-full accent-primary" aria-label="Course progress" max={total} value={done} />}
@@ -60,8 +61,10 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className="rounded-full bg-muted px-3 py-1 capitalize">{row.status.replace("_", " ")}</span>
+            {row.status === "scheduled" && row.startsAt > new Date() &&
+              data.ride?.lesson !== row.id && !(data.pickup && row.id === data.next?.id) && <Reschedule lesson={row} />}
             {row.status === "completed" && (
-              <Performance completed={done} vehicleType={data.vehicleType} lesson={{
+              <Performance completed={done} lesson={{
                 number: completedNumbers.get(row.id)!,
                 time: lessonTime(row.startsAt),
                 instructor: row.instructor,
