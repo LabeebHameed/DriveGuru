@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/server/auth/session";
+import { sendPickup } from "@/features/student/dispatch";
 import { operate, type Command } from "./store";
 
 export async function run(action:Command,id:string,since?:string,lesson?:string) {
@@ -14,4 +15,9 @@ export async function run(action:Command,id:string,since?:string,lesson?:string)
   } catch {
     return "Could not update vehicle. Refresh to check the latest assignment.";
   }
+}
+
+
+export async function notifyPickup(lesson:string,vehicle:string) {
+  return sendPickup(lesson,vehicle,"Instructor has arrived",[],true);
 }

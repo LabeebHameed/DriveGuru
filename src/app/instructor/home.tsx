@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CarFront, CircleUserRound, House, Timer, X } from "lucide-react";
 import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
-import { run } from "@/features/fleet/actions";
+import { notifyPickup, run } from "@/features/fleet/actions";
 import type { Fleet, Command } from "@/features/fleet/store";
 import { useTrip } from "@/features/instructor/use-trip";
 import { Logo } from "@/components/logo";
@@ -75,6 +75,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
     dialog.current?.close();
   }
   function open(i: number) {
+    setNotice("");
     setIndex(i);
     setDetails(false);
     setError(false);
@@ -174,7 +175,13 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
             {ready && state === "Waiting" && <>
               {!road ? <p>Scan an available vehicle in the Vehicle tab first.</p> : demo ?
                 <button disabled={!!fleet.riders.length || rows.filter(s=>["Picked up","Driving","Finished"].includes(status(s))).length >= (vehicle?.capacity??0)}
-                  onClick={()=>change("Picked up")}>Simulate pickup · Demo</button> : <p>Ask the student to scan the vehicle QR.</p>}
+                  onClick={()=>change("Picked up")}>Simulate pickup · Demo</button> : <button disabled={busy} onClick={async()=>{
+                  setBusy(true);
+                  try {
+                    const sent = await notifyPickup(current.id,vehicle!.id);
+                    setNotice(sent ? "Arrival sent. Ask the student to scan the vehicle sticker." : "Check the assignment or pending invitation.");
+                  } finally { setBusy(false); }
+                }}>Notify student of arrival</button>}
             </>}
             {state === "Picked up" && <button disabled={!road||busy||!!live||!!driver} onClick={() => change("Driving")}>
               {live||driver ? "Finish the active session first" : "Start driving · " + minutes + " min"}</button>}

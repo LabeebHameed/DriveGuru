@@ -41,6 +41,7 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
         return "";
       }
       if (role!=="student" || !car.instructor) return "No active instructor for this vehicle.";
+      if (since && since !== car.assigned?.toISOString()) return "Vehicle assignment changed.";
       if (riders.some(r=>r.student===sub)) return "Already checked in or awaiting approval.";
       if (onboard>=car.capacity) return "No seats available.";
       const day = new Date();
@@ -50,7 +51,7 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
       const [booking] = await tx.select({id:l.id}).from(l)
         .innerJoin(enrollments,eq(enrollments.id,l.enrollmentId)).innerJoin(courses,eq(courses.id,enrollments.courseId))
         .where(and(eq(enrollments.studentId,sub),eq(enrollments.status,"active"),eq(courses.vehicleType,car.type),
-          eq(l.status,"scheduled"),eq(l.instructorId,car.instructor),gte(l.startsAt,day),lt(l.startsAt,end)))
+          lesson ? eq(l.id,lesson) : undefined,eq(l.status,"scheduled"),eq(l.instructorId,car.instructor),gte(l.startsAt,day),lt(l.startsAt,end)))
         .orderBy(asc(l.startsAt)).limit(1).for("update");
       if (!booking) return "No matching lesson today for this instructor and vehicle type.";
       const added = await tx.insert(p).values({lesson:booking.id,vehicle:car.id,student:sub}).onConflictDoNothing().returning();
