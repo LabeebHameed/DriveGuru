@@ -16,12 +16,17 @@ export type MapMarker = {
   label?: string;
   /** Marker colour (CSS). */
   color?: string;
-  shape?: "dot" | "pill" | "square" | "pin";
+  /** "car" draws a top-down car with a soft halo, turned to `heading`. */
+  shape?: "dot" | "pill" | "square" | "pin" | "car";
+  /** Draw a white marker with a ring and text in `color` (an upcoming stop) instead of a filled one. */
+  ring?: boolean;
+  /** Degrees clockwise from north, for the "car" shape. */
+  heading?: number;
   title?: string;
   draggable?: boolean;
 };
 
-export type MapLine = { id: string; coordinates: [number, number][]; color?: string; width?: number; dashed?: boolean };
+export type MapLine = { id: string; coordinates: [number, number][]; color?: string; width?: number; dashed?: boolean; opacity?: number };
 
 export type MapViewProps = {
   markers?: MapMarker[];
@@ -36,16 +41,36 @@ export type MapViewProps = {
   fitKey?: string;
   /** Only create the map while it is on screen (pages with many maps stay under the browser's WebGL limit). */
   lazy?: boolean;
+  /** Space kept clear around the fitted markers, e.g. a larger bottom for a card floating over the map. */
+  fitPadding?: number | { top: number; right: number; bottom: number; left: number };
+  /** Corner for the (compact) map credit, e.g. "top-right" when a card covers the bottom. */
+  attribution?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  /** Hide MapLibre's zoom buttons (small preview maps). */
+  controls?: boolean;
   className?: string;
 };
 
 const CIRCLE = "service-area";
 
+const CAR_SVG = (color: string) =>
+  `<svg width="56" height="56" viewBox="-28 -28 56 56" aria-hidden="true"><circle r="26" fill="${color}" opacity=".13"/><circle r="15" fill="${color}" opacity=".12"/>` +
+  `<rect x="-8" y="-14" width="16" height="28" rx="5" fill="#151515"/><rect x="-6" y="-8" width="12" height="6" rx="2" fill="#cfe3d7"/>` +
+  `<rect x="-6" y="7" width="12" height="3.5" rx="1.5" fill="#6b6b66"/></svg>`;
+
 function markerElement(m: MapMarker): HTMLElement {
   const el = document.createElement("div");
+  if (m.shape === "car") {
+    el.title = m.title ?? "";
+    el.style.cssText = "width:56px;height:56px;pointer-events:none;";
+    el.innerHTML = CAR_SVG(m.color ?? "#17603f");
+    (el.firstElementChild as HTMLElement).style.transform = `rotate(${m.heading ?? 0}deg)`;
+    return el;
+  }
   const color = m.color ?? "#17603f";
   el.title = m.title ?? "";
-  const base = `display:flex;align-items:center;justify-content:center;color:#fff;font:600 11px Inter,system-ui,sans-serif;background:${color};box-shadow:0 1px 3px rgba(0,0,0,.35);border:2px solid #fff;`;
+  const base = m.ring
+    ? `display:flex;align-items:center;justify-content:center;box-sizing:border-box;color:${color};font:600 11px Inter,system-ui,sans-serif;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);border:2px solid ${color};`
+    : `display:flex;align-items:center;justify-content:center;color:#fff;font:600 11px Inter,system-ui,sans-serif;background:${color};box-shadow:0 1px 3px rgba(0,0,0,.35);border:2px solid #fff;`;
   if (m.shape === "square") el.style.cssText = `${base}width:20px;height:20px;border-radius:5px;`;
   else if (m.shape === "pill") el.style.cssText = `${base}min-width:26px;height:22px;padding:0 6px;border-radius:11px;white-space:nowrap;`;
   else el.style.cssText = `${base}width:26px;height:26px;border-radius:50%;`;
@@ -59,7 +84,7 @@ function markerElement(m: MapMarker): HTMLElement {
  */
 const WORKER_URL = "/maplibre/maplibre-gl-worker.mjs";
 
-export function MapView({ markers = [], lines = [], serviceArea = false, onClick, onMarkerDrag, fit = true, lazy = false, fitKey, className }: MapViewProps) {
+export function MapView({ markers = [], lines = [], serviceArea = false, onClick, onMarkerDrag, fit = true, lazy = false, fitKey, fitPadding = 40, attribution = "bottom-right", controls = true, className }: MapViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const live = useRef<Marker[]>([]);
@@ -67,6 +92,8 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
   const [visible, setVisible] = useState(!lazy);
   const fitted = useRef<string | null>(null);
   const handlers = useRef({ onClick, onMarkerDrag });
+  const withControls = useRef(controls);
+  const credit = useRef(attribution);
   useEffect(() => {
     handlers.current = { onClick, onMarkerDrag };
   });
@@ -92,13 +119,16 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
         style: mapStyle(),
         center: [SCHOOL.lng, SCHOOL.lat],
         zoom: 11,
-        attributionControl: { compact: true },
+        attributionControl: false,
       });
       created = instance;
-      instance.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
+      instance.addControl(new maplibre.AttributionControl({ compact: true }), credit.current);
+      if (withControls.current) instance.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
       instance.on("click", (e) => handlers.current.onClick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
       instance.on("load", () => {
         if (cancelled) return;
+        // Moved credits sit next to other overlays: start them folded to the "i" button.
+        if (credit.current !== "bottom-right") box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
         map.current = instance;
         setReady((n) => n + 1);
       });
@@ -155,7 +185,7 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
           type: "line",
           source: id,
           layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": l.color ?? "#17603f", "line-width": l.width ?? 4, "line-opacity": 0.85, ...(l.dashed ? { "line-dasharray": [2, 2] } : {}) },
+          paint: { "line-color": l.color ?? "#17603f", "line-width": l.width ?? 4, "line-opacity": l.opacity ?? 0.85, ...(l.dashed ? { "line-dasharray": [2, 2] } : {}) },
         });
       }
     }
@@ -186,7 +216,7 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
       if (points.length === 0) return;
       const bounds = new maplibre.LngLatBounds(points[0]!, points[0]!);
       for (const p of points) bounds.extend(p);
-      m.fitBounds(bounds, { padding: 40, maxZoom: 15, duration: 0 });
+      m.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 0 });
     });
     return () => {
       cancelled = true;
