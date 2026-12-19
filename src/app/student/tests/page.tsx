@@ -1,7 +1,8 @@
+import { redirect } from "next/navigation";
 import { Practice } from "./practice";
 import { BookOpen, Flag } from "lucide-react";
 import { getLicenceRecord } from "@/features/student/licence";
-import { getStudentDashboard } from "@/features/student/queries";
+import { getActiveCourse } from "@/features/student/queries";
 import { schoolDay } from "@/features/student/report";
 import { testStatus } from "@/features/student/test-details";
 import { requireRole } from "@/server/auth/session";
@@ -29,7 +30,9 @@ function Details({ rows }: { rows: [string, string][] }) {
 
 export default async function Tests() {
   const { sub } = await requireRole("student");
-  const [course, record] = await Promise.all([getStudentDashboard(sub), getLicenceRecord(sub)]);
+  const course = await getActiveCourse(sub);
+  if (course?.lessonCount === null) redirect("/student/home");
+  const record = await getLicenceRecord(sub);
   const status = record && testStatus(record, schoolDay(new Date()));
   const badge = "ml-auto rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-primary";
 

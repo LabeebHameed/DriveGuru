@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { schoolDay } from "./report";
 import { checkIns } from "./check-in";
 import { and, asc, eq } from "drizzle-orm";
@@ -6,8 +7,7 @@ import { getDb } from "@/db/client";
 import { courses, enrollments, lessons, users, vehicles, pickups } from "@/db/schema";
 import { lessonsLeft } from "./lessons-left";
 
-/** Everything the student dashboard shows: the active course, lessons left and upcoming lessons. */
-export async function getStudentDashboard(studentId: string) {
+export const getActiveCourse = cache(async (studentId: string) => {
   const db = await getDb();
   const [enrollment] = await db
     .select({ id: enrollments.id, createdAt: enrollments.createdAt, vehicleType: courses.vehicleType, courseName: courses.name, minutes: courses.lessonMinutes, lessonCount: courses.lessonCount })
@@ -15,6 +15,13 @@ export async function getStudentDashboard(studentId: string) {
     .innerJoin(courses, eq(courses.id, enrollments.courseId))
     .where(and(eq(enrollments.studentId, studentId), eq(enrollments.status, "active")))
     .limit(1);
+  return enrollment;
+});
+
+/** Everything the student dashboard shows: the active course, lessons left and upcoming lessons. */
+export async function getStudentDashboard(studentId: string) {
+  const enrollment = await getActiveCourse(studentId);
+  const db = await getDb();
   if (!enrollment) return null;
 
   const mine = await db

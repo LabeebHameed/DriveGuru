@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getStudentDashboard } from "@/features/student/queries";
 import { dailyStats, lessonTime, schoolDay } from "@/features/student/report";
 import { requireRole } from "@/server/auth/session";
@@ -12,6 +13,7 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
   const session = await requireRole("student");
   const data = await getStudentDashboard(session.sub);
   if (!data) return <p>No active course.</p>;
+  if (data.lessonCount === null) redirect("/student/home");
   const today = schoolDay(new Date());
   const first = schoolDay(data.createdAt);
   const { date } = await searchParams;

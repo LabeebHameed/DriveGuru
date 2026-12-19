@@ -23,13 +23,17 @@ export default async function Home() {
         ride.confirmed ? "Picked up · Waiting to drive" : "Awaiting instructor confirmation"}</strong>
       <p className="text-sm">{ride.model} · {ride.registration}</p>
     </section>}
-    <Link href="/student/progress" className="relative grid gap-2 rounded-3xl bg-primary p-6 text-primary-foreground">
+    {data.lessonCount === null ? <section className="grid gap-2 rounded-3xl bg-primary p-6 text-primary-foreground">
+      <p className="text-xs font-medium tracking-widest uppercase">Pay per lesson</p>
+      <h1 className="text-3xl font-semibold tracking-tight">{data.courseName}</h1>
+      <p>{data.minutes} minutes per session</p>
+    </section> : <Link href="/student/progress" className="relative grid gap-2 rounded-3xl bg-primary p-6 text-primary-foreground">
       <ArrowUpRight className="absolute top-5 right-5" />
       <p className="text-xs font-medium tracking-widest uppercase">Enrolled course</p>
       <h1 className="text-3xl font-semibold tracking-tight">{data.courseName}</h1>
-      <p>{progress.total ?? "Pay per lesson"}{progress.total !== null && " lessons"} · {data.minutes} min each</p>
+      <p>{progress.total} lessons · {data.minutes} min each</p>
       <p className="mt-3 border-t border-white/25 pt-3 text-sm">{progress.done} completed {progress.left !== null && `· ${progress.left} remaining`} · View progress</p>
-    </Link>
+    </Link>}
     <section className="rounded-3xl bg-card p-5 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Next lesson</h2>
