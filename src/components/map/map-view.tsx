@@ -47,6 +47,9 @@ export type MapViewProps = {
   attribution?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   /** Hide MapLibre's zoom buttons (small preview maps). */
   controls?: boolean;
+  theme?: "light" | "dark";
+  fitRequest?: number;
+  focusMarker?: string;
   className?: string;
 };
 
@@ -60,6 +63,7 @@ const CAR_SVG = (color: string) =>
 function markerElement(m: MapMarker): HTMLElement {
   const el = document.createElement("div");
   if (m.shape === "car") {
+    el.className = "vehicle-marker";
     el.title = m.title ?? "";
     el.style.cssText = "width:56px;height:56px;pointer-events:none;";
     el.innerHTML = CAR_SVG(m.color ?? "#17603f");
@@ -84,7 +88,9 @@ function markerElement(m: MapMarker): HTMLElement {
  */
 const WORKER_URL = "/maplibre/maplibre-gl-worker.mjs";
 
-export function MapView({ markers = [], lines = [], serviceArea = false, onClick, onMarkerDrag, fit = true, lazy = false, fitKey, fitPadding = 40, attribution = "bottom-right", controls = true, className }: MapViewProps) {
+export function MapView({ markers = [], lines = [], serviceArea = false, onClick, onMarkerDrag, fit = true, lazy = false, fitKey, fitPadding = 40, attribution = "bottom-right", controls = true, theme, fitRequest = 0, focusMarker, className }: MapViewProps) {
+  const [fallback, setFallback] = useState(false);
+  const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const live = useRef<Marker[]>([]);
@@ -94,8 +100,10 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
   const handlers = useRef({ onClick, onMarkerDrag });
   const withControls = useRef(controls);
   const credit = useRef(attribution);
+  const initialView = useRef({ markers, lines, fit, fitPadding });
   useEffect(() => {
     handlers.current = { onClick, onMarkerDrag };
+    initialView.current = { markers, lines, fit, fitPadding };
   });
 
   useEffect(() => {
@@ -114,25 +122,44 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
       if (cancelled || !box.current) return;
       // Served from /public (see scripts/copy-maplibre-worker.mjs); the bundler cannot find the worker itself.
       if (maplibre.getWorkerUrl() !== WORKER_URL) maplibre.setWorkerUrl(WORKER_URL);
+      // Start with route tiles instead of stretching a city-wide raster during the first fit.
+      const view = initialView.current;
+      const bounds = new maplibre.LngLatBounds();
+      if (theme && view.fit) {
+        for (const marker of view.markers) bounds.extend([marker.lng, marker.lat]);
+        for (const line of view.lines) for (const point of line.coordinates) bounds.extend(point);
+      }
       const instance = new maplibre.Map({
+        ...(!bounds.isEmpty() && {
+          bounds,
+          fitBoundsOptions: { padding: view.fitPadding, maxZoom: 15 },
+        }),
         container: box.current,
-        style: mapStyle(),
+        style: mapStyle(fallback ? "" : process.env.NEXT_PUBLIC_MAPBOX_TOKEN, theme),
         center: [SCHOOL.lng, SCHOOL.lat],
         zoom: 11,
         attributionControl: false,
+        // Leave single-finger scrolling available on pages with an inline route.
+        cooperativeGestures: !!theme && !handlers.current.onClick && withControls.current,
       });
       created = instance;
       instance.addControl(new maplibre.AttributionControl({ compact: true }), credit.current);
       if (withControls.current) instance.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
       instance.on("click", (e) => handlers.current.onClick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
+      if (theme) instance.on("error", () => {
+        if (cancelled) return;
+        if (!fallback && process.env.NEXT_PUBLIC_MAPBOX_TOKEN) setFallback(true);
+        else if (!map.current && !instance.isStyleLoaded()) setFailed(true);
+      });
       instance.on("load", () => {
         if (cancelled) return;
         // Moved credits sit next to other overlays: start them folded to the "i" button.
-        if (credit.current !== "bottom-right") box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+        if (theme || credit.current !== "bottom-right") box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+        setFailed(false);
         map.current = instance;
         setReady((n) => n + 1);
       });
-    });
+    }).catch(() => { if (!cancelled) setFailed(true); });
     return () => {
       cancelled = true;
       live.current.forEach((m) => m.remove());
@@ -141,7 +168,7 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
       map.current = null;
       fitted.current = null;
     };
-  }, [visible]);
+  }, [visible, theme, fallback]);
 
   // Service-area circle.
   useEffect(() => {
@@ -168,6 +195,7 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
     const wanted = new Set(lines.map((l) => l.id));
     for (const layer of m.getStyle().layers ?? []) {
       if (layer.id.startsWith("line-") && !wanted.has(layer.id.slice(5))) {
+        if (m.getLayer("outline-" + layer.id)) m.removeLayer("outline-" + layer.id);
         m.removeLayer(layer.id);
         if (m.getSource(layer.id)) m.removeSource(layer.id);
       }
@@ -180,6 +208,11 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
         (source as unknown as { setData(d: unknown): void }).setData(data);
       } else {
         m.addSource(id, { type: "geojson", data });
+        if (theme) m.addLayer({
+          id: "outline-" + id, type: "line", source: id,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": theme === "dark" ? "#151719" : "#fff", "line-width": 9, "line-opacity": 0.72 },
+        });
         m.addLayer({
           id,
           type: "line",
@@ -189,13 +222,14 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
         });
       }
     }
-  }, [ready, lines]);
+  }, [ready, lines, theme]);
 
   // Markers (rebuilt on change: there are only a few) and the viewport.
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
     let cancelled = false;
+    let removeListeners: (() => void) | undefined;
     void import("maplibre-gl").then((maplibre) => {
       if (cancelled) return;
       live.current.forEach((x) => x.remove());
@@ -208,22 +242,68 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
         if (mk.draggable) marker.on("dragend", () => handlers.current.onMarkerDrag?.(mk.id, { lat: marker.getLngLat().lat, lng: marker.getLngLat().lng }));
         return marker;
       });
-      const key = fitKey ?? `${markers.map((x) => x.id).join("|")}#${lines.map((l) => `${l.id}:${l.coordinates.length}`).join(",")}`;
-      if (!fit || fitted.current === key) return;
+      const key = fitKey !== undefined ? fitKey + ":" + fitRequest : `${markers.map((x) => x.id).join("|")}#${lines.map((l) => `${l.id}:${l.coordinates.length}`).join(",")}`;
+      if (!fit || (!theme && fitted.current === key)) return;
+      const shouldFit = fitted.current !== key;
       fitted.current = key;
-      const points: [number, number][] = [...markers.map((x): [number, number] => [x.lng, x.lat]), ...lines.flatMap((l) => l.coordinates)];
+      const focus = markers.find(marker => marker.id === focusMarker);
+      const points: [number, number][] = focus ? [[focus.lng, focus.lat]] : [...markers.map((x): [number, number] => [x.lng, x.lat]), ...lines.flatMap((l) => l.coordinates)];
       if (serviceArea) points.push(...circlePolygon(SCHOOL, SCHOOL.radiusKm).filter((_, i) => i % 24 === 0));
       if (points.length === 0) return;
       const bounds = new maplibre.LngLatBounds(points[0]!, points[0]!);
       for (const p of points) bounds.extend(p);
-      m.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 0 });
+      const fitRoute = () => m.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 0 });
+      if (shouldFit) fitRoute();
+      if (theme) {
+        // Keep nearby stop numbers visible beside the car until zooming separates them.
+        const separateStops = () => {
+          const car = live.current.find((_, i) => markers[i]?.shape === "car");
+          const used = car ? [m.project(car.getLngLat())] : [];
+          live.current.forEach((marker, i) => {
+            const pill = markers[i]?.shape === "pill";
+            if (!pill && markers[i]?.shape !== "dot") return;
+            const point = m.project(marker.getLngLat());
+            const offsets: [number, number][] = pill
+              ? [[0, 0], [0, 42], [0, -42], [-64, 0], [64, 0]]
+              : [[0, 0], [-38, 22], [38, 22], [0, 46], [-38, -22], [38, -22]];
+            for (const offset of offsets) {
+              const candidate = point.clone();
+              candidate.x += offset[0];
+              candidate.y += offset[1];
+              const edge = pill ? 34 : 16;
+              if (candidate.x < edge || candidate.x > m.getCanvas().clientWidth - edge ||
+                  candidate.y < 16 || candidate.y > m.getCanvas().clientHeight - 20) continue;
+              if (used.some(other => pill ? Math.abs(other.x - candidate.x) < 60 && Math.abs(other.y - candidate.y) < 37 : other.dist(candidate) < 32)) continue;
+              marker.setOffset(offset);
+              if (pill) {
+                const el = marker.getElement();
+                const [x, y] = offset;
+                el.classList.toggle("stop-callout", !!(x || y));
+                el.style.setProperty("--anchor-x", -x + "px");
+                el.style.setProperty("--anchor-y", -y + "px");
+              }
+              used.push(candidate);
+              break;
+            }
+          });
+        };
+        separateStops();
+        m.on("resize", fitRoute);
+        m.on("moveend", separateStops);
+        removeListeners = () => {
+          m.off("resize", fitRoute);
+          m.off("moveend", separateStops);
+        };
+      }
     });
     return () => {
       cancelled = true;
+      removeListeners?.();
     };
     // `lines` only feeds the fit; a changing line should not rebuild the markers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, markers, fit, fitKey, serviceArea]);
+  }, [ready, markers, fit, fitKey, fitRequest, focusMarker, serviceArea, theme]);
 
-  return <div ref={box} className={cn("h-72 w-full overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/10", className)} />;
+  if (failed) return <p role="status" className={cn("grid place-items-center bg-muted text-sm", className)}>Map unavailable</p>;
+  return <div ref={box} data-loading={theme && !ready ? "true" : undefined} className={cn("h-72 w-full overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/10", className)} />;
 }

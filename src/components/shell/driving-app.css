@@ -1,0 +1,315 @@
+.driving-app {
+  color-scheme: light;
+  --background: #f1f5f2;
+  --card: #fff;
+  --muted: #eaf1ed;
+  --foreground: #152d28;
+  --primary: #086653;
+  --primary-foreground: white;
+  --accent-tint: #d9f3e7;
+  --border: #d5e1db;
+  --muted-foreground: #506660;
+  --ink-2: var(--muted-foreground);
+  --line: var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  min-height: 100dvh;
+  padding: max(8px, env(safe-area-inset-top)) clamp(14px, 3vw, 48px) calc(32px + env(safe-area-inset-bottom));
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.012em;
+}
+.driving-app.dark {
+  color-scheme: dark;
+  --background: #151515;
+  --card: #202020;
+  --muted: #292929;
+  --foreground: #fafafa;
+  --primary: #f2fca9;
+  --primary-foreground: #181910;
+  --accent-tint: #333529;
+  --border: #393939;
+  --muted-foreground: #b4b4b4;
+  --warn: #ffbc5b;
+  --warn-tint: #3b3225;
+}
+.driving-app > :is(header,main) { max-width: 1500px; margin-inline:auto }
+.driving-app button:enabled { cursor: pointer }
+.driving-app :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.driving-app > header { padding: 0; height: 58px }
+.driving-app > header > span svg * { stroke: var(--primary) }
+.driving-app > header > div > :is(button,a) { min-height: 40px; min-width: 40px; background: var(--muted); border: none }
+.driving-app > header a[aria-label="Instructor account"] { color: var(--primary); background: var(--accent-tint); font-size: 13px }
+.driving-app .theme-button, .route-fit { display:grid; place-items:center; border-radius: 50% }
+.route-heading, .route-tools, .route-map footer, .route-stops h2, .route-car, .route-map footer a {
+  display:flex; align-items:center; gap: 8px;
+}
+.route-heading, .route-tools, .route-map footer { justify-content: space-between }
+.route-heading { margin: 14px 0 18px }
+.route-heading h1 { font-size: clamp(26px, 2.1vw, 38px); line-height: 1.2; font-weight: 550; letter-spacing: -.035em }
+.route-heading > span, .route-map footer { color:var(--muted-foreground); font-size: 13px }
+.route-tools { flex-wrap:wrap }
+.route-tools [aria-pressed] { min-height: 42px; padding-inline:14px; font-size: 13px }
+.route-tools [aria-pressed=true], .driving-app > nav [aria-current] { background: var(--foreground); color:var(--background) }
+.route-tools [aria-pressed=true] span { background: var(--muted); color:var(--foreground) }
+.route-tools [aria-pressed=false] span { background:var(--border); color:var(--primary) }
+.route-layout { display:grid; gap:16px; margin-top:16px; grid-template-columns:minmax(0,1fr) clamp(345px,31vw,460px); align-items:start }
+.route-map,.route-stops { min-width:0; border-radius: 20px; background:var(--card); overflow:hidden }
+.route-canvas { position:relative; isolation:isolate; height:clamp(350px,calc(100dvh - 370px),800px) }
+.route-label, .route-fit, .driving-app .maplibregl-ctrl-group button {
+  background:var(--muted); color:var(--foreground); box-shadow:0 4px 14px #0003; border:1px solid var(--border);
+}
+.route-label { position:absolute; top:14px; left:14px; font-size:12px; font-weight:500; padding:9px 13px; border-radius:24px; pointer-events:none }
+.route-fit { position:absolute; right:12px; top:110px; width:42px; height:42px; z-index:3 }
+.driving-app .maplibregl-ctrl-top-right .maplibregl-ctrl-group { margin:12px; display:grid; gap:7px; box-shadow:none; background:none; overflow:visible }
+.driving-app .maplibregl-ctrl-group button { border-radius:50%; width:42px; height:42px }
+.driving-app.dark .maplibregl-ctrl-icon { filter:invert(1) }
+.driving-app .vehicle-marker { border-radius:50%; background:#d6ec6b38; box-shadow:0 0 0 6px #cfe45324 }
+.driving-app .vehicle-marker svg { background:center / contain no-repeat url('/training-car.webp'); rotate:90deg }
+.driving-app .vehicle-marker svg > * { display:none }
+.route-map footer { flex-wrap:wrap; padding:12px 16px; font-size:12px }
+.route-map footer:has(div:empty):not(:has(a)) { display:none }
+.route-map footer a { background: var(--primary); color:var(--primary-foreground); font-size:13px; font-weight:550; padding:12px 16px; border-radius:24px }
+.route-stops { padding: 16px }
+.route-stops h2 { font-size:17px; font-weight:550; letter-spacing:-.025em; padding: 2px 0 12px }
+.route-stops h2 svg { color:var(--primary) }
+.route-stops h2 span { margin-left:auto; font-size:12px; background:var(--muted); padding:4px 10px; border-radius:20px }
+.route-stops ol { display:grid; gap:8px; padding:0; margin:0; border:0; background:transparent }
+.route-stops li { background:var(--muted); min-height:76px; border-radius:14px; padding:6px 8px }
+.route-stops li[data-next=true] { background:var(--accent-tint) }
+.route-stops li > button:first-child { min-height:62px; padding:4px; font-size:14px }
+.route-stops li > button:first-child > span:first-child, .route-stops li > span:first-child { border:1px solid var(--muted-foreground); font-size:12px }
+.route-stops li[data-next=true] > button:first-child > span:first-child { border-color:var(--primary); color:var(--primary) }
+.route-stops li > button[aria-haspopup] { min-width:42px; min-height:42px; background:var(--card) }
+.route-stops li > button:first-child:hover { background:var(--card) }
+.driving-app .session-banner { background:#292929; color:white }
+.driving-app .session-banner button { min-height:44px }
+.driving-app dialog { color:var(--foreground) }
+@media(max-width:820px) {
+  .route-layout { grid-template-columns:minmax(0,1fr); gap:12px; margin-top:12px }
+  .route-canvas { height: clamp(245px,34dvh,355px) }
+  .route-heading { margin:10px 0 14px }
+  .route-tools [aria-pressed] { padding:0 10px }
+  .route-stops { padding:12px }
+}
+@media(max-width:500px) {
+  .route-tools [aria-pressed] { padding:0 8px; font-size:12px }
+  .route-map footer { padding:10px 12px }
+  .route-map footer a { padding:12px }
+  .route-stops li { padding-inline:4px }
+}
+
+.driving-app [data-loading=true]::after {
+  content:"Loading map…";
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  color:var(--muted-foreground);
+  pointer-events:none;
+  font-size:13px;
+}
+
+.driving-app .panel { min-width:0; background:var(--card); border-radius:20px }
+.driving-app .panel-heading { font-size:16px; font-weight:600; padding:16px }
+.driving-app [data-student-app] :is(.text-\[10px\],.text-\[11px\]) { font-size:12px; line-height:1.45 }
+.driving-app progress { appearance:none; background:var(--muted); border:none; border-radius:12px; overflow:hidden; display:block; margin-top:8px }
+.driving-app progress::-webkit-progress-bar { background:var(--muted) }
+.driving-app progress::-webkit-progress-value { background:var(--primary); border-radius:12px }
+.driving-app progress::-moz-progress-bar { background:var(--primary); border-radius:12px }
+.driving-app nav[aria-label="Filter lessons"] a { border-radius:24px; font-size:13px }
+.driving-app :is(a,button,input) { scroll-margin-block:78px 20px }
+.driving-app dialog button, .driving-app main button[aria-haspopup=dialog] { min-height:40px }
+
+.fleet-layout { display:grid; grid-template-columns:minmax(325px,.8fr) minmax(0,1.2fr); align-items:start; gap:16px }
+.vehicle-stage { height:clamp(175px,21vw,295px); background:radial-gradient(ellipse at 50% 80%,var(--border),transparent 70%); border-radius:16px }
+.vehicle-thumb { width:78px; height:52px; flex:none; border-radius:12px; background:var(--muted); padding:4px }
+:is(.vehicle-stage,.vehicle-thumb) img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 6px 4px #0002) }
+.vehicle-papers, .vehicle-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-size:13px }
+.vehicle-papers { padding-block:16px; border-block:1px solid var(--border) }
+.vehicle-papers dt { font-size:12px; color:var(--muted-foreground); margin-bottom:4px }
+.vehicle-papers dd { font-weight:500 }
+.vehicle-actions a { display:grid; justify-items:center; align-content:center; gap:8px; text-align:center; padding:12px 2px; font-weight:500; background:var(--muted); border-radius:14px }
+.vehicle-actions svg { width:20px; color:var(--primary) }
+.fleet-directory { padding:18px }
+.fleet-switch,.fleet-search,.fleet-row { display:flex; align-items:center }
+.fleet-switch { border-radius:32px; padding:4px; background:var(--muted) }
+.fleet-switch button,.return-car { font-size:13px; font-weight:500; padding:0 14px; min-height:42px; border-radius:28px }
+.return-car { background:var(--muted); min-height:42px }
+.return-car:disabled { opacity:.6 }
+.fleet-switch button[aria-pressed=true] { background:var(--foreground); color:var(--background) }
+.fleet-switch span { opacity:.75; margin-left:4px }
+.fleet-search { margin:16px 0 6px; border-radius:14px; padding-inline:14px; gap:10px; color:var(--muted-foreground); background:var(--muted) }
+.fleet-search input { min-width:0; flex:1; height:44px; color:var(--foreground); font-size:14px }
+.fleet-search:focus-within { outline:2px solid var(--primary) }
+.driving-app .fleet-search input:focus-visible { outline:none }
+.fleet-row { gap:14px; padding:12px 0; border-radius:12px }
+.fleet-row > div:nth-child(2) { flex:1 }
+.fleet-row:hover { background:var(--muted) }
+.vehicle-actions a:hover,.return-car:enabled:hover { background:var(--accent-tint) }
+@media(min-width:851px) {
+  .fleet-layout > div:first-child { position:sticky; top:16px }
+}
+@media(max-width:850px) {
+  .fleet-layout { grid-template-columns:minmax(0,1fr) }
+}
+@media(max-width:520px) {
+  .fleet-directory { padding:14px }
+  .fleet-switch button { padding-inline:9px; font-size:12px }
+  .vehicle-thumb { width:58px; height:44px }
+  .fleet-row { gap:8px }
+  .vehicle-actions a,.vehicle-papers dd { font-size:12px }
+}
+@media(max-width:375px) {
+  .fleet-row > svg { display:none }
+  .return-car { padding-inline:10px; font-size:12px }
+  .fleet-row .vehicle-thumb { width:48px }
+}
+@media(min-width:880px) {
+  .driving-app { padding-bottom:40px }
+}
+
+/* Keep the pickup point visible when its label moves away from the car. */
+.driving-app .stop-callout::before {
+  content:"";
+  position:absolute;
+  left:calc(50% + min(0px, var(--anchor-x)));
+  top:calc(50% + min(0px, var(--anchor-y)));
+  width:max(2px, var(--anchor-x), calc(-1 * var(--anchor-x)));
+  height:max(2px, var(--anchor-y), calc(-1 * var(--anchor-y)));
+  background:var(--foreground);
+  /* Trim the leader at the nearest edge of the label. */
+  clip-path:inset(
+    clamp(0px, var(--anchor-y), 11px)
+    clamp(0px, calc(-1 * var(--anchor-x)), 26px)
+    clamp(0px, calc(-1 * var(--anchor-y)), 11px)
+    clamp(0px, var(--anchor-x), 26px)
+  );
+  z-index:-1;
+}
+.driving-app .stop-callout::after {
+  content:"";
+  position:absolute;
+  left:calc(50% + var(--anchor-x) - 5px);
+  top:calc(50% + var(--anchor-y) - 5px);
+  width:11px;
+  height:11px;
+  border:2px solid white;
+  border-radius:50%;
+  background:inherit;
+}
+
+html:has(.driving-nav) {
+  --driving-nav-clearance: calc(72px + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--driving-nav-clearance);
+}
+.driving-app:has(> .driving-nav) {
+  padding-inline: max(clamp(14px, 3vw, 48px), env(safe-area-inset-left))
+    max(clamp(14px, 3vw, 48px), env(safe-area-inset-right));
+  padding-bottom: calc(var(--driving-nav-clearance) + 20px);
+}
+.driving-nav {
+  position: fixed;
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.driving-nav > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  padding: 5px;
+  gap: 3px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 32px;
+  box-shadow: 0 8px 24px #0003;
+  pointer-events: auto;
+}
+.driving-nav :is(button,a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: clamp(10px, 3vw, 19px);
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  border-radius: 28px;
+}
+.driving-nav :is(button,a):hover:not([aria-current]) {
+  color: var(--foreground);
+  background: var(--card);
+}
+.route-car { font-size:13px; padding:10px 14px; min-height:42px; border-radius:24px; background:var(--muted) }
+.route-car span:last-child { display:none }
+@media (max-width:930px), (display-mode:standalone) {
+  .driving-app > header { height:50px }
+  .driving-app :is(a,button,input) { scroll-margin-block:12px }
+}
+@media(max-width:520px) {
+  .route-car span:first-of-type { display:none }
+  .route-car span:last-child { display:inline }
+  .route-car { padding:8px 10px; font-size:12px; gap:5px }
+}
+@media(max-width:350px) { .route-car svg { display:none } }
+
+html:has(.driving-app dialog[open]) { overflow:hidden }
+.driving-app dialog.pickup-view {
+  width:100%; max-width:none; height:100dvh; max-height:none; margin:0; padding:0;
+  grid-template-rows:minmax(174px, 1fr) auto; overflow:auto; border:none;
+}
+.driving-app dialog.pickup-view[open] { display:grid }
+.pickup-view > section { padding-bottom:max(16px,env(safe-area-inset-bottom)) }
+.pickup-map { position:relative; isolation:isolate; min-width:0; min-height:0 }
+.pickup-map > :is(button,span) { top:max(12px, env(safe-area-inset-top)); z-index:4 }
+.pickup-view .maplibregl-map { position:absolute; inset:0 }
+@media(min-width:750px) {
+  .driving-app dialog.pickup-view {
+    margin:auto; width:min(94vw,1120px); height:min(88dvh,640px); border-radius:24px;
+    grid-template-columns:minmax(0,1fr) clamp(350px,39vw,435px); grid-template-rows:100%;
+  }
+  .pickup-view > section { padding:24px; overflow:auto }
+}
+.driving-app .stop-actions { position:sticky; bottom:-1px; padding-block:8px; background:var(--card); z-index:5 }
+.driving-app .stop-editor { min-width:0; grid-template-columns:minmax(0,1fr) }
+.driving-app .stop-editor input { width:100%; min-width:0 }
+.driving-app .stop-editor > div:first-child { gap:12px }
+.driving-app .maplibregl-ctrl-attrib-button { background-color:white; border-radius:50% }
+.driving-app .maplibregl-ctrl-attrib { color-scheme:light }
+@media(max-width:540px) {
+  .driving-app :is(input:not([type="file"]),textarea,select) { font-size:16px }
+  .driving-app dialog:not(.pickup-view) { max-width:calc(100vw - 24px); padding:16px; border-radius:20px }
+  .driving-app .stop-editor { gap:8px }
+  .driving-app .session-banner { flex-wrap:wrap }
+  .session-banner > div:nth-child(2) { flex-basis:calc(100% - 60px) }
+  .session-banner > button { flex:auto; justify-content:center }
+}
+.driving-app .rating-actions { position:sticky; bottom:0; padding-top:8px; background:var(--card) }
+.driving-app .rating-editor fieldset { min-width:0 }
+@media(max-height:660px) {
+  .driving-app .rating-editor { gap:7px }
+  .driving-app .rating-editor fieldset button { height:40px }
+  .driving-app .rating-editor legend { margin-bottom:2px }
+}
+@media(max-width:420px) {
+  .route-map footer:has(a) { display:grid; grid-template-columns:minmax(0,1fr) auto }
+  .route-map footer a { min-height:44px }
+}
+/* Show complete rows of time slots at rest, including the focus ring padding. */
+.driving-app .lesson-slots { max-height:208px; overscroll-behavior:contain; scrollbar-width:thin }
+.driving-app .lesson-slots button { min-height:44px }
+@media(max-height:700px) { .driving-app .lesson-slots { max-height:156px } }
+@media(max-height:550px) { .driving-app .lesson-slots { max-height:104px } }
+@media(min-width:640px) and (max-height:520px) {
+  .driving-app dialog.pickup-view {
+    width:100%; height:100dvh; border-radius:0;
+    grid-template-columns:minmax(0,1fr) clamp(330px,46vw,440px);
+    grid-template-rows:100%;
+  }
+  .pickup-view > section { padding:12px 16px; gap:8px; overflow:auto }
+  .pickup-view .pickup-addresses { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px }
+  .pickup-view .pickup-addresses .font-medium { font-size:14px }
+}

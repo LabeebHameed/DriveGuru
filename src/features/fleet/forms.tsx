@@ -38,11 +38,11 @@ export function ReportForm({id,kind}:{id:string;kind:string}) {
     }
   }
 
-  return <form action={send} className="grid gap-4 rounded-[24px] border bg-card p-5 text-sm [&_input:not([type=checkbox])]:rounded-2xl [&_input:not([type=checkbox])]:border [&_input:not([type=checkbox])]:bg-background [&_input:not([type=checkbox])]:p-3 [&_label]:grid [&_label]:gap-2">
+  return <form action={send} className="grid min-w-0 grid-cols-1 gap-4 rounded-[24px] border bg-card p-5 text-sm [&_input:not([type=checkbox])]:rounded-2xl [&_input:not([type=checkbox])]:border [&_input:not([type=checkbox])]:bg-background [&_input:not([type=checkbox])]:p-3 [&_label]:min-w-0 [&_label]:grid [&_label]:gap-2">
     <input type="hidden" name="vehicle" value={id}/><input type="hidden" name="kind" value={kind}/>
     <label>{remarks?"Vehicle condition and remarks":"Notes (optional)"}
       <textarea name="note" rows={4} required={remarks} maxLength={1500} className="rounded-2xl border bg-background p-3" placeholder={remarks?"Describe what you noticed":"Add a note about this expense"}/></label>
-    {kind!=="Fuel expense" && <div className="flex items-center gap-2"><input type="checkbox" id="repair" name="repair" className="size-5 accent-primary"/><label htmlFor="repair">Request repair approval</label></div>}
+    {kind!=="Fuel expense" && <div className="flex items-center gap-2"><input type="checkbox" id="repair" name="repair" className="size-5 accent-primary"/><label className="min-h-11 items-center" htmlFor="repair">Request repair approval</label></div>}
     <label>Upload bill{remarks?" (optional)":""}<input type="file" name="receipt" required={!remarks} className="w-full min-w-0 file:mr-2 file:rounded-full file:border-0 file:bg-accent-tint file:px-3 file:py-1 file:font-medium file:text-primary" accept="image/jpeg,image/png,application/pdf"
       disabled={busy} onChange={e=>void scan(e.target.files?.[0])}/>
       {!remarks && <span className="text-xs text-muted-foreground">Selecting a bill sends its images to Cloudflare Workers AI (Clairic) to read the total.</span>}

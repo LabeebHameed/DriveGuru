@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMapTheme } from "@/components/shell/driving-app";
 import { X } from "lucide-react";
 import type { lessons } from "@/db/schema";
 import { MapView, type MapMarker } from "@/components/map/map-view";
@@ -11,14 +12,19 @@ type Stops = NonNullable<typeof lessons.$inferSelect.stops>;
 type Field = "pickup" | "drop";
 
 const names: Record<Field, string> = { pickup: "Pickup", drop: "Drop-off" };
-const colors: Record<Field, string> = { pickup: "#17603f", drop: "#151515" };
+const colors = {
+  dark: { pickup: "#c5db51", drop: "#fa9656" },
+  light: { pickup: "#17603f", drop: "#ba4e10" },
+};
 
 /** The "Edit stops" pill and the sheet where the learner drops pickup and drop-off pins on the map. */
 export function LessonStops({ id, stops, locked }: { id: string; stops: Stops | null; locked: boolean }) {
+  const theme = useMapTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [field, choose] = useState<Field>("pickup");
   const [points, setPoints] = useState<Partial<Stops>>(stops ?? {});
+  const [fitRequest, refit] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -28,17 +34,18 @@ export function LessonStops({ id, stops, locked }: { id: string; stops: Stops | 
   }, [open]);
 
   const markers = useMemo<MapMarker[]>(
-    () => (["pickup", "drop"] as const).flatMap(key => {
+    () => ([field === "pickup" ? "drop" : "pickup", field] as const).flatMap(key => {
       const point = points[key];
-      return point ? [{ id: key, lng: point[0], lat: point[1], shape: "pin" as const, draggable: true, color: colors[key], title: names[key] }] : [];
+      return point ? [{ id: key, lng: point[0], lat: point[1], shape: "pin" as const, draggable: true, color: colors[theme][key], title: names[key] }] : [];
     }),
-    [points],
+    [points, field, theme],
   );
 
   if (locked) return <span className="text-[11px] text-muted-foreground">Stops are locked</span>;
 
   function start() {
-    setPoints(stops ?? {});
+    const same = stops && stops.pickup[0] === stops.drop[0] && stops.pickup[1] === stops.drop[1];
+    setPoints(same ? { pickup: stops.pickup, label: stops.label } : stops ?? {});
     choose("pickup");
     setMessage("");
     setOpen(true);
@@ -62,15 +69,15 @@ export function LessonStops({ id, stops, locked }: { id: string; stops: Stops | 
   const point = points[field];
   return <>
     <button type="button" aria-haspopup="dialog" onClick={start}
-      className="inline-flex h-8 items-center justify-center rounded-full bg-muted px-3 text-xs hover:bg-accent-tint">
+      className="inline-flex h-8 items-center justify-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">
       {stops ? "Edit stops" : "Set stops"}
     </button>
     <dialog ref={dialog} aria-label="Pickup and drop-off" onClose={() => setOpen(false)}
       onCancel={event => { if (busy) event.preventDefault(); }}
       className="m-auto max-h-[92svh] w-[min(94vw,28rem)] overflow-y-auto rounded-3xl bg-card p-5 text-sm text-foreground shadow-xl backdrop:bg-black/50">
-      {open && <form className="grid gap-3" onSubmit={save}>
+      {open && <form className="stop-editor grid gap-3" onSubmit={save}>
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{stops ? "Edit pickup and drop-off" : "Set pickup and drop-off"}</h2>
+          <h2 className="text-lg font-semibold">{stops ? "Edit stops" : "Set stops"}</h2>
           <button type="button" disabled={busy} aria-label="Close" onClick={() => dialog.current?.close()}
             className="grid size-9 place-items-center rounded-full bg-muted"><X size={16} aria-hidden="true" /></button>
         </div>
@@ -80,21 +87,25 @@ export function LessonStops({ id, stops, locked }: { id: string; stops: Stops | 
             {names[key]} {points[key] ? "✓" : ""}
           </button>)}
         </div>
-        <MapView markers={markers} fit fitKey="stops" className="h-72 rounded-2xl"
+        <MapView key={theme} theme={theme} markers={markers} fit fitKey="stops" fitRequest={fitRequest} fitPadding={{ top: 58, right: 70, bottom: 44, left: 40 }} className="h-[clamp(175px,32dvh,320px)] rounded-2xl"
           onClick={p => setPoints(current => ({ ...current, [field]: [p.lng, p.lat] }))}
           onMarkerDrag={(key, p) => setPoints(current => ({ ...current, [key]: [p.lng, p.lat] }))} />
-        <p className="text-xs text-muted-foreground">
-          {point ? `${names[field]}: ${[...point].reverse().map(n => n.toFixed(5)).join(", ")} · tap the map or drag the pin to move it` :
-            field === "drop" ? "Tap the map to set a drop-off, or leave it to return to your pickup point." : "Tap the map to choose your pickup point."}
-        </p>
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <p>{point ? "Drag the pin or tap to move " + names[field].toLowerCase() + "." :
+            field === "drop" ? "Drop-off matches pickup. Tap to change it." : "Tap the map to set pickup."}</p>
+          {markers.length > 0 && <button type="button" onClick={() => refit(value => value + 1)}
+            className="shrink-0 px-1 font-medium text-primary">Recentre</button>}
+        </div>
+        {field === "drop" && points.drop && <button type="button" className="rounded-full bg-muted text-sm"
+          onClick={() => setPoints({ pickup: points.pickup, label: points.label })}>Use pickup for drop-off</button>}
         <label className="grid gap-1 font-medium">Pickup landmark
           <input required maxLength={100} placeholder="e.g. Main gate" value={points.label ?? ""}
             onChange={e => setPoints({ ...points, label: e.target.value })}
             className="h-11 rounded-xl border bg-background px-3 font-normal" />
         </label>
-        <p className="text-xs text-muted-foreground">Saved stops are shared with your assigned instructor. Leave drop-off unset to return to pickup.</p>
+        <p className="text-xs text-muted-foreground">Your instructor can see these stops.</p>
         {message && <p role="alert" className="text-bad">{message}</p>}
-        <div className="flex gap-2">
+        <div className="stop-actions flex gap-2">
           <button disabled={busy} className="h-11 flex-1 rounded-full bg-primary text-sm font-medium text-primary-foreground disabled:opacity-60">
             {busy ? "Saving…" : "Save stops"}
           </button>

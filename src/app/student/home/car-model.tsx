@@ -31,7 +31,7 @@ export function CarModel() {
   }
 
   return (
-    <div className="relative rounded-2xl bg-linear-to-b from-[#f6f8f8] to-[#e6edeb]">
+    <div className="relative rounded-2xl bg-muted">
       <svg className="mx-auto block w-full max-w-56" viewBox="0 0 270 162" role="img" aria-label="3D hatchback preview">
         <ellipse cx="136" cy="114" rx="104" ry="25" fill="#172f29" opacity=".15" transform="rotate(-8 136 114)" />
         {wheel(-65,-37)}
@@ -69,7 +69,7 @@ export function CarModel() {
       <label className="flex items-center justify-center gap-2 pb-2 text-primary">
         <Rotate3D size={15} />
         <input aria-label="Rotate car" type="range" min="10" max="68" value={angle}
-          onChange={event => setAngle(Number(event.target.value))} className="h-6 w-24 cursor-pointer accent-primary" />
+          onChange={event => setAngle(Number(event.target.value))} className="h-11 w-32 cursor-pointer accent-primary" />
       </label>
     </div>
   );

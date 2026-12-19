@@ -47,7 +47,7 @@ export async function getStudentDashboard(studentId: string) {
     .from(pickups).innerJoin(vehicles,eq(vehicles.id,pickups.vehicle)).where(eq(pickups.student,studentId));
   const request = checkIns.current(studentId);
   const today = mine.filter(l => l.status === "scheduled" && schoolDay(l.startsAt) === schoolDay(now));
-  const active = today.find(l => l.id === ride?.lesson) ?? today.find(l => l.id === request?.lesson) ?? today[0];
+  const active = mine.find(l => l.id === ride?.lesson) ?? today.find(l => l.id === request?.lesson) ?? today[0];
   const [vehicle] = active ? await db.select({vehicleId:vehicles.id, model:vehicles.name, registration:vehicles.regNumber, assigned:vehicles.assigned})
     .from(vehicles).where(and(eq(vehicles.instructor,active.instructorId),eq(vehicles.status,"available"),
       eq(vehicles.type,enrollment.vehicleType))) : [];

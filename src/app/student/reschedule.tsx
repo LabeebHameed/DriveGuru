@@ -116,9 +116,9 @@ export function Reschedule({ lesson, className }: { lesson: Lesson; className?: 
         <p role="status" className="my-4 rounded-xl bg-accent-tint p-4 text-primary">{saved}</p>
         <Button className="w-full" onClick={() => dialog.current?.close()}>Done</Button>
       </> : <>
-        <p className="my-3 text-muted-foreground">Current lesson · {lessonTime(lesson.startsAt)} IST · {lesson.instructor}</p>
+        <div className="my-4 rounded-2xl bg-muted px-4 py-3"><p className="text-xs text-muted-foreground">Current lesson · {lesson.instructor}</p><p className="mt-1 font-medium">{lessonTime(lesson.startsAt)} IST</p></div>
         <label className="grid gap-1 font-medium">New date
-          <input type="date" disabled={saving} min={schoolDay(new Date())} value={day}
+          <input type="date" required disabled={saving} min={schoolDay(new Date())} value={day}
             onChange={event => load(event.target.value)} className="h-11 min-w-0 rounded-xl border px-3" />
         </label>
         <div className="my-4">
@@ -126,13 +126,13 @@ export function Reschedule({ lesson, className }: { lesson: Lesson; className?: 
             <p className="mb-2 text-bad" role="alert">{error}</p>
             <Button variant="outline" onClick={() => load(day)}>Refresh times</Button>
           </> : <>
-            <p className="mb-2 font-medium">Available starts · IST · {lesson.durationMinutes} min</p>
+            <p className="mb-2 font-medium">Start time (IST) · {lesson.durationMinutes} min</p>
             {local && <p className="mb-2 text-xs text-muted-foreground">Available with your current instructor</p>}
             {!slots.length && <p>No times available. Try another date.</p>}
-            <div className="grid max-h-[28svh] grid-cols-3 gap-2 overflow-y-auto p-1 sm:grid-cols-4">
+            <div className="lesson-slots grid grid-cols-3 gap-2 overflow-y-auto p-1 sm:grid-cols-4">
               {slots.map(slot => <button key={slot.startsAt} disabled={saving}
                 aria-pressed={selected === slot} onClick={() => setSelected(slot)}
-                className="min-h-11 rounded-xl border text-xs font-medium tabular-nums hover:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                className="min-h-11 rounded-xl border text-[13px] font-medium tabular-nums hover:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">
                 {startTime(new Date(slot.startsAt))}
               </button>)}
             </div>

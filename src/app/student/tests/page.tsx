@@ -23,13 +23,15 @@ const bad = new Set(["Licence expired", "On hold", "Retest needed", "Check booki
 const tone = (label: string) => good.has(label) ? "bg-accent-tint text-primary" : bad.has(label) ? "bg-bad-tint text-bad" : "bg-warn-tint text-warn";
 
 function TestCard({ title, status, rows }: { title: string; status: string; rows: [string, string][] }) {
-  return <div className="flex flex-col gap-1.5 rounded-[22px] border bg-card p-3.5">
-    <span className={cn("flex h-5 w-fit items-center rounded-full px-2 text-[10px] font-medium", tone(status))}>{status}</span>
-    <h3 className="mt-0.5 font-semibold">{title}</h3>
-    <dl className="grid gap-1">
-      {rows.map(([label, value]) => <div key={label}>
-        <dt className="text-[10px] text-muted-foreground">{label}</dt>
-        <dd className="text-[11px] font-medium">{value}</dd>
+  return <div className="grid gap-3 panel p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">{title}</h3>
+      <span className={cn("flex h-6 w-fit items-center rounded-full px-2 text-[10px] font-medium", tone(status))}>{status}</span>
+    </div>
+    <dl className="grid gap-2">
+      {rows.map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-x-2">
+        <dt className="text-[13px] text-muted-foreground">{label}</dt>
+        <dd className="text-[13px] font-medium">{value}</dd>
       </div>)}
     </dl>
   </div>;
@@ -42,12 +44,12 @@ export default async function Tests() {
   const record = await getLicenceRecord(sub);
   const status = record && testStatus(record, schoolDay(new Date()));
 
-  return <>
-    <h1 className="sr-only">My tests</h1>
-    <Practice />
-    <h2 className="mt-3 px-1 text-sm font-semibold">Licence tests</h2>
-    {!record || !status ? <p className="rounded-[22px] border bg-card p-4 text-sm">No test details recorded yet. Contact the school for your learner’s or final test schedule.</p> : <>
-      <section className="grid grid-cols-2 gap-2">
+  return <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+    <div className="grid gap-3"><Practice /></div>
+    <div className="grid gap-3">
+    <h2 className="font-semibold">Licence tests</h2>
+    {!record || !status ? <p className="panel p-4 text-sm">No test details recorded yet. Contact the school for your learner’s or final test schedule.</p> : <>
+      <section className="grid gap-3 sm:grid-cols-2 md:grid-cols-1">
         <TestCard title="Learner’s test" status={status.learner} rows={[
           ["Test date", date(record.learnerDate)],
           ["Licence issued", date(record.issued)],
@@ -60,7 +62,7 @@ export default async function Tests() {
           ["Attempts", String(record.attempts)],
         ]} />
       </section>
-      <section className="flex items-center gap-3 rounded-[22px] border bg-card px-4 py-3.5">
+      <section className="flex items-center gap-3 panel px-4 py-3.5">
         <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted"><Clock size={18} aria-hidden="true" /></div>
         <div className="min-w-0 flex-1">
           <p className="font-medium">Next step</p>
@@ -68,5 +70,6 @@ export default async function Tests() {
         </div>
       </section>
     </>}
-  </>;
+    </div>
+  </div>;
 }

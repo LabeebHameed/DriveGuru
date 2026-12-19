@@ -116,8 +116,8 @@ export function Arrival() {
         {nearby ? "Your vehicle is nearby" : ready ? "Scan vehicle sticker" : `${status?.name} has arrived`}
       </h2>
       {nearby ? <>
-        <p className="my-4">{status.name} is approaching your pickup point in a {status.model} · <strong>{status.registration}</strong>.</p>
-        <p className="mb-4 text-sm">Wait for the arrival alert before scanning the vehicle QR code.</p>
+        <p className="my-4 text-sm text-muted-foreground">{status.name} is approaching your pickup point in a {status.model} · <strong>{status.registration}</strong>.</p>
+        <p className="mb-4 rounded-xl bg-muted p-3 text-sm">Wait for the arrival alert before scanning the vehicle QR code.</p>
         <Button className="w-full" onClick={() => setHiddenId(status.id)}>Got it</Button>
       </> : ready ? <>
         <p className="mt-2 text-sm">{status.model} · <strong>{status.registration}</strong></p>
@@ -131,13 +131,13 @@ export function Arrival() {
             </div>
           ) : open && <Scanner key={status.id}
             accept={code => run({ kind: "scan", id: status.id, code })} />}
-        <p className="mt-3 text-xs">Check-in expires in <Countdown expires={status.expires} /></p>
+        <p className="mt-3 text-sm text-muted-foreground">Check-in expires in <Countdown expires={status.expires} /></p>
         <Button variant="outline" className="mt-3 w-full" onClick={() => setHiddenId(status.id)}>Close scanner</Button>
       </> : <>
         <p className="my-4">Ready to scan the sticker on {status?.model} · {status?.registration}?</p>
         <div className="grid grid-cols-2 gap-3">
-          <Button disabled={busy} variant="outline" onClick={() => answer(false)}>No</Button>
-          <Button disabled={busy} onClick={() => answer(true)}>Yes</Button>
+          <Button disabled={busy} variant="outline" onClick={() => answer(false)}>Decline</Button>
+          <Button disabled={busy} onClick={() => answer(true)}>Scan QR</Button>
         </div>
       </>}
       {error && <p role="alert">Could not update check-in. Please try again.</p>}

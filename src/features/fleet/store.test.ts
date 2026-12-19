@@ -15,6 +15,9 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   }));
   const [a,b,s,t,admin] = ids as [string,string,string,string,string];
   const [car,car2] = await db.insert(vehicles).values(["A","B"].map(regNumber=>({regNumber,type:"car" as const,name:regNumber}))).returning();
+  const [broken] = await db.insert(vehicles).values({regNumber:"C",type:"car",name:"C",status:"breakdown"}).returning();
+  expect((await fleetFor(a)).cars.find(c => c.id === broken!.id)?.label).toBe("Broken down");
+  expect(await operate("instructor",a,"scan","driveguru:vehicle:"+broken!.qr)).toBe("Vehicle broken down.");
   const qr = "driveguru:vehicle:"+car!.qr;
   const bookings = new Map<string,string>();
   const scan = (who:string, code=qr)=>operate(who===a||who===b?"instructor":"student",who,"scan",code,

@@ -39,9 +39,10 @@ export default async function InstructorPage() {
   const [todayMap, tomorrowMap, papers] = await Promise.all([
     getRouteMapData(sub, now), getRouteMapData(sub, schoolBounds(now).end), getMyPapers(sub, now),
   ]);
+  const formatDate = (day: Date) => day.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).replace(",", "");
   return <Home map={{ today: todayMap, tomorrow: tomorrowMap }} papers={papers} tomorrow={upcoming.filter(l => l.status === "scheduled").map(l => ({
     id: l.id, name: l.student, stops: l.stops, time: startTime(l.startsAt),
-  }))} profile={profile} fleet={fleet} date={now.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).replace(",", "")} attendance={attendance}
+  }))} profile={profile} fleet={fleet} date={formatDate(now)} tomorrowDate={formatDate(schoolBounds(now).end)} attendance={attendance}
     lessons={today.map(l => ({ id: l.id, stops:l.stops, name: l.student, time: startTime(l.startsAt), vehicleType: l.vehicleType,
       minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status }))} />;
 }

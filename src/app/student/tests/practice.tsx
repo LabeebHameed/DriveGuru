@@ -27,14 +27,15 @@ function readHistory() {
 }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const card = "grid gap-3.5 rounded-3xl border bg-card p-4";
+const card = "panel grid gap-4 p-5";
 
 export function Practice() {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [now, setNow] = useState(0);
   const saved = useRef<Attempt | null>(null);
   const stored = useSyncExternalStore(subscribe, readHistory, () => null);
-  const stats = useMemo(() => summarise(parseHistory(stored)), [stored]);
+  const history = useMemo(() => parseHistory(stored), [stored]);
+  const stats = summarise(history);
   const { paper = [], answers = [], deadline = 0 } = attempt ?? {};
   const index = answers.length;
   const question = paper[index];
@@ -76,12 +77,12 @@ export function Practice() {
   }, [finished, attempt]);
 
   const quit = <button type="button" onClick={() => setAttempt(null)}
-    className="flex h-8 w-fit items-center gap-1 rounded-full border bg-card pr-3 pl-2 text-xs">
+    className="flex h-10 w-fit items-center gap-1 rounded-full border bg-card pr-3 pl-2 text-xs">
     <ChevronLeft size={14} aria-hidden="true" /> {finished ? "Close review" : "Quit practice"}
   </button>;
 
   if (!attempt) return <section aria-label="Road sign practice" className={card}>
-    <div className="flex h-[120px] items-center justify-center gap-3.5 rounded-[18px] bg-background">
+    <div className="flex h-[120px] items-center justify-center gap-3.5 rounded-xl bg-muted">
       <RoadSign sign="yield" size={52} />
       <RoadSign sign="speed" size={56} />
       <RoadSign sign="right" size={52} />
@@ -89,22 +90,30 @@ export function Practice() {
     <div>
       <h2 className="text-base font-semibold tracking-tight">Road sign practice</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">{total} questions · {seconds} seconds each · from the RTO learner’s test bank</p>
-      <p className="mt-1 text-xs text-muted-foreground">Pass mark {passMark} of {total}. Tap an option to lock it in; unanswered questions time out and score zero. Practice only.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Pass mark {passMark} of {total}. Choose one answer per question. Timed-out questions score zero.</p>
     </div>
-    <dl className="grid grid-cols-3 gap-1.5">
-      <div className="rounded-[14px] bg-background p-2.5">
+    <dl className="grid grid-cols-3 gap-2">
+      <div className="rounded-xl bg-muted p-2.5">
         <dt className="text-[10px] text-muted-foreground">Best score</dt>
         <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{stats.best ? `${stats.best.score} / ${stats.best.total}` : "—"}</dd>
       </div>
-      <div className="rounded-[14px] bg-background p-2.5">
+      <div className="rounded-xl bg-muted p-2.5">
         <dt className="text-[10px] text-muted-foreground">Attempts</dt>
         <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{stats.attempts || "—"}</dd>
       </div>
-      <div className="rounded-[14px] bg-warn-tint p-2.5 text-warn">
+      <div className={cn("rounded-xl p-2.5 wrap-anywhere", stats.weakest ? "bg-warn-tint text-warn" : "bg-muted")}>
         <dt className="text-[10px]">Weakest</dt>
         <dd className="mt-[3px] text-[13px] font-semibold">{stats.weakest ?? "—"}</dd>
       </div>
     </dl>
+    {history.length > 0 && <details className="text-sm">
+      <summary className="cursor-pointer py-3 font-medium text-primary">Attempt history</summary>
+      <ol className="max-h-48 divide-y overflow-auto">{history.slice().reverse().map((result, index) =>
+        <li key={index} className="flex justify-between py-2">
+          <span>{new Date(result.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
+          <strong>{result.score} / {result.total}</strong>
+        </li>)}</ol>
+    </details>}
     <button type="button" onClick={start}
       className="flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-primary-foreground">
       Start practice <ArrowRight size={16} aria-hidden="true" />
@@ -114,17 +123,17 @@ export function Practice() {
   if (question) return <>
     {quit}
     <section aria-label="Road sign practice" className={card}>
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Road sign practice</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Question {index + 1} of {total}</h2>
         <div className="flex gap-1.5">
-          <span className="flex h-[22px] items-center rounded-full bg-muted px-2.5 text-[11px] font-medium text-ink-2 tabular-nums">{index + 1} / {total}</span>
           <span role="timer" aria-label="Time left" className={cn("flex h-[22px] items-center rounded-full px-2.5 text-[11px] font-medium tabular-nums",
             remaining <= 5 ? "bg-bad-tint text-bad" : "bg-warn-tint text-warn")}>{clock(remaining)}</span>
         </div>
       </div>
+      <progress className="h-1.5 w-full" aria-label="Questions answered" value={index} max={total}/>
       <div aria-live="polite" aria-atomic="true" className="grid gap-3">
         {answers.at(-1) === null && <p className="text-xs text-bad">Time ran out on the previous question.</p>}
-        {question.sign && <div className="flex h-[130px] items-center justify-center rounded-[18px] bg-background">
+        {question.sign && <div className="flex h-[130px] items-center justify-center rounded-xl bg-muted">
           <RoadSign sign={question.sign} size={96} />
         </div>}
         <h3 className="font-medium">{question.prompt}</h3>
@@ -132,7 +141,7 @@ export function Practice() {
       <div key={index} className="grid gap-1.5">
         {question.choices.map((choice, i) => (
           <button key={choice} type="button"
-            className="min-h-[42px] rounded-[14px] border bg-card px-3.5 py-2 text-left text-[13px] hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+            className="min-h-12 rounded-xl border border-transparent bg-muted px-3.5 py-2 text-left text-sm hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
             onClick={() => {
               const time = Date.now();
               setNow(time);
@@ -164,7 +173,7 @@ export function Practice() {
           </li>;
         })}
       </ol>
-      <a className="text-xs text-primary underline" href="https://transport.maharashtra.gov.in/Site/Upload/Pdf/Question-Bank-English.pdf" target="_blank" rel="noreferrer">Maharashtra learner’s licence question bank (PDF)</a>
+      <a className="inline-flex min-h-11 items-center text-sm text-primary underline" href="https://transport.maharashtra.gov.in/Site/Upload/Pdf/Question-Bank-English.pdf" target="_blank" rel="noreferrer">Maharashtra learner’s licence question bank (PDF)</a>
     </section>
   </>;
 }

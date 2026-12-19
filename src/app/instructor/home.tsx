@@ -1,10 +1,12 @@
 "use client";
 
+import { useMapTheme } from "@/components/shell/driving-app";
+import { CarFront, MapPin } from "lucide-react";
 import { DriverCard } from "@/features/ratings/card";
 import { useSearchParams } from "next/navigation";
 import { nearPickup } from "@/features/fleet/nearby";
 import { useEffect, useRef, useState } from "react";
-import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
+import { FleetPanel, Refresh } from "@/features/fleet/controls";
 import { notifyPickup, run } from "@/features/fleet/actions";
 import type { Fleet, Command } from "@/features/fleet/store";
 import type { RouteMapData } from "@/features/instructor/route-data";
@@ -13,15 +15,16 @@ import { hoursMinutes, type Point } from "@/features/instructor/route-view";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { cn } from "@/lib/utils";
 import { Header } from "./header";
-import { TabBar } from "./tab-bar";
+import { DrivingNav } from "@/components/shell/driving-nav";
 import { RouteCard, type MapStop, type StopTone } from "./route-card";
 import { PickupSheet, type Lesson } from "./sheet";
 
 const dark = "flex h-[34px] items-center rounded-full px-3.5 text-xs font-medium disabled:opacity-50";
 
-export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map, papers }: {
+export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, attendance, map, papers }: {
   profile: { name: string; email: string };
   date: string;
+  tomorrowDate: string;
   lessons: Lesson[];
   tomorrow: Pick<Lesson, "id" | "name" | "time" | "stops">[];
   fleet: Fleet;
@@ -29,8 +32,13 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
   map: { today: RouteMapData; tomorrow: RouteMapData };
   papers: Papers | null;
 }) {
+  const night = useMapTheme() === "dark";
   const params = useSearchParams();
-  const [tab, setTab] = useState<"Home" | "Vehicle">(params.get("tab") === "vehicle" ? "Vehicle" : "Home");
+  const tab = params.get("tab") === "vehicle" ? "Vehicle" : "Home";
+  function setTab(next: "Home" | "Vehicle") {
+    window.history.pushState(null, "", next === "Home" ? "/instructor" : "/instructor?tab=vehicle");
+    window.scrollTo(0, 0);
+  }
   const [selected, setSelected] = useState("");
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -94,7 +102,8 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
       const sent = await notifyPickup(current.id, vehicle.id, arrived);
       if (sent) setSheet(false);
       setNotice(sent && !arrived ? "Nearby alert sent to " + current.name : sent ? "Arrival sent. Ask the student to scan the vehicle sticker." : "Check the assignment or pending invitation.");
-    } finally { setBusy(false); }
+    } catch { setNotice("Could not send the alert. Check your connection and try again."); }
+    finally { setBusy(false); }
   }
 
   const point = (id: string, stops: Lesson["stops"], data: RouteMapData): Point | undefined => data.pickups[id] ?? stops?.pickup;
@@ -110,27 +119,30 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
   const liveIndex = live ? rows.findIndex(s => s.id === live.id) : -1;
 
   return (
-    <div className="mx-auto min-h-svh max-w-md px-4 pb-28">
+    <>
       <ServiceWorkerRegister /><Refresh />
-      <Header name={profile.name} title={tab === "Vehicle" ? "Vehicle" : undefined}>
-        {tab === "Vehicle" && <VehicleScan variant="icon" disabled={!!vehicle} />}
-      </Header>
+      <Header name={profile.name} />
       {pending && <dialog ref={approval} aria-labelledby="approve-title" className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/50">
         <h2 id="approve-title" className="text-xl font-semibold">Approve attendance?</h2>
-        <p className="my-4"><strong>{pending.name}</strong> scanned the QR code for {vehicle?.name} · {vehicle?.reg}. Only approve if the student is in the vehicle.</p>
+        <p className="my-4 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">{pending.name}</strong> scanned the QR code for {vehicle?.name} · {vehicle?.reg}. Only approve if the student is in the vehicle.</p>
         {notice && <p role="status" className="mb-2 text-sm">{notice}</p>}
         <div className="grid grid-cols-2 gap-3">
-          <button disabled={busy} className="rounded-xl border p-3" onClick={()=>manage("reject",pending.id)}>Reject</button>
-          <button disabled={busy} className="rounded-xl bg-primary p-3 text-primary-foreground" onClick={()=>manage("confirm",pending.id)}>Approve</button>
+          <button disabled={busy} className="rounded-full border p-3 text-sm font-medium" onClick={()=>manage("reject",pending.id)}>Reject</button>
+          <button disabled={busy} className="rounded-full bg-primary p-3 text-sm font-medium text-primary-foreground" onClick={()=>manage("confirm",pending.id)}>Approve</button>
         </div>
         <button className="mt-2 w-full p-2 text-sm" onClick={()=>approval.current?.close()}>Review later</button>
       </dialog>}
+      <DrivingNav role="instructor" active={tab} onSelect={setTab} />
       <main>
         {target?.stops && vehicle && <NearbyAlert key={target.id} student={target} point={target.stops.pickup} vehicle={vehicle.id} stop={watch} report={setNotice}/>}
 
         {notice && !sheet && <p role="alert" className="mb-2 text-sm">{notice}</p>}
         {tab === "Home" && <>
-          <div className="flex items-center justify-between">
+          <div className="route-heading">
+            <h1>My route</h1>
+            <span>{preview ? tomorrowDate : date}</span>
+          </div>
+          <div className="route-tools">
             <div role="group" aria-label="Day" className="flex rounded-full bg-muted p-[3px]">
               {([["Today", rows.length, false], ["Tomorrow", tomorrow.length, true]] as const).map(([label, n, tomorrowTab]) =>
                 <button key={label} aria-pressed={preview === tomorrowTab} onClick={() => setPreview(tomorrowTab)}
@@ -139,10 +151,10 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                   <span className={cn("grid h-5 min-w-5 place-items-center rounded-full text-[10px]", preview === tomorrowTab ? "bg-accent-tint text-primary" : "bg-border")}>{n}</span>
                 </button>)}
             </div>
-            <span className="text-xs text-muted-foreground">{date}{vehicle ? " · " + vehicle.name : ""}</span>
+            {!preview && vehicle && <button className="route-car" title={vehicle.name} aria-label={"View " + vehicle.name + " " + vehicle.reg} onClick={() => setTab("Vehicle")}><CarFront size={16}/><span>{vehicle.name}</span><span>{vehicle.reg}</span></button>}
           </div>
 
-          {!preview && live && <section className="mt-2.5 flex items-center gap-3 rounded-[22px] bg-foreground py-3 pr-3 pl-3.5 text-background">
+          {!preview && live && <section className="session-banner mt-2.5 flex items-center gap-3 rounded-[22px] bg-foreground py-3 pr-3 pl-3.5 text-background">
             <div className="grid size-[38px] place-items-center rounded-full bg-[#3fa574] text-xs font-semibold">{liveIndex >= 0 ? liveIndex + 1 : "•"}</div>
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{live.name} · Driving</div>
@@ -153,7 +165,7 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
 
           {!preview && attention.map(r => {
             const n = rows.findIndex(s => s.id === r.id);
-            return <section key={r.id} className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-foreground py-3 pr-3 pl-3.5 text-background">
+            return <section key={r.id} className="session-banner mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-foreground py-3 pr-3 pl-3.5 text-background">
               <div className="grid size-[38px] place-items-center rounded-full bg-white/15 text-xs font-semibold">{n >= 0 ? n + 1 : "•"}</div>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{r.name}</div>
@@ -170,9 +182,16 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
             </section>;
           })}
 
+          <div className="route-layout">
+            <RouteCard key={preview ? "tomorrow" : "today"} dark={night}
+              data={preview ? map.tomorrow : map.today}
+              stops={preview ? tomorrowStops : stops}
+              selected={preview ? undefined : nextRow?.id} next={preview ? undefined : nextPoint}
+              label={preview ? `Tomorrow’s route${tomorrowMinutes ? " · " + hoursMinutes(tomorrowMinutes) : ""}`
+                : `Today’s route${minutes ? " · " + hoursMinutes(minutes) : ""}`} />
+            <section className="route-stops">
+              <h2><MapPin size={18}/>Lesson stops <span>{preview ? tomorrow.length : rows.length}</span></h2>
           {!preview ? <>
-            <RouteCard data={map.today} stops={stops} next={nextPoint}
-              label={`Today’s route · ${active.length} stop${active.length === 1 ? "" : "s"}${minutes ? " · " + hoursMinutes(minutes) : ""}`} />
             {!rows.length ? <p className="mt-3 text-center text-sm text-muted-foreground">No lessons today.</p> :
               <ol className="mt-2.5 rounded-3xl border bg-card p-1.5">
                 {rows.map((s, i) => {
@@ -182,7 +201,7 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                       t === "Absent" ? "border-2 border-bad text-bad" : t === "Finished" ? "bg-primary text-primary-foreground" : t === "Driving" || t === "Picked up" ? "bg-foreground text-background" : "border-2 border-foreground")}>{i + 1}</span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate font-medium", t === "Absent" && "text-muted-foreground line-through")}>{s.name}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
+                      <span className="mt-1 block text-xs wrap-anywhere text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
                     </span>
                     {t === "Finished" ? <Chip tone="ok">Finished</Chip> : t === "Driving" ? <Chip tone="dark">Driving</Chip> : t === "Absent" ? <Chip tone="bad">Absent</Chip>
                       : t === "Picked up" ? <Chip tone="ok">Picked up</Chip> : t === "Confirm pickup" ? <Chip tone="warn">Boarding</Chip>
@@ -190,7 +209,7 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                       : <span className="text-[11px] text-muted-foreground">{t === "Waiting" ? "Waiting" : t}</span>}
                   </>;
                   const base = "flex min-h-[46px] min-w-0 flex-1 items-center gap-2.5 rounded-[18px] px-2 text-left text-[13px]";
-                  return <li key={s.id} className="flex items-center gap-1 pr-1">
+                  return <li key={s.id} data-next={s.id === nextRow?.id} className="flex items-center gap-1 pr-1">
                     {t === "Confirm pickup" ? <div className={base}>{body}</div> :
                       <button onClick={() => open(s.id)} className={cn(base, t === "Finished" && "opacity-60", (t === "Driving" || t === "Picked up") && "bg-background")}>{body}</button>}
                     <DriverCard lessonId={s.id} compact={t !== "Finished"} label={t === "Finished" ? "Rate" : "View stats for "+s.name} />
@@ -198,31 +217,31 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                 })}
               </ol>}
           </> : <>
-            <RouteCard data={map.tomorrow} stops={tomorrowStops}
-              label={`Tomorrow’s route · ${tomorrow.length} stop${tomorrow.length === 1 ? "" : "s"}${tomorrowMinutes ? " · " + hoursMinutes(tomorrowMinutes) : ""}`} />
             {!tomorrow.length ? <p className="mt-3 text-center text-sm text-muted-foreground">No lessons tomorrow.</p> :
               <ol className="mt-2.5 rounded-3xl border bg-card p-1.5">
                 {tomorrow.map((s, i) => <li key={s.id} className="flex min-h-[46px] items-center gap-2.5 rounded-[18px] px-2 text-[13px]">
                   <span className="grid size-[26px] shrink-0 place-items-center rounded-full border-2 border-foreground text-[11px] font-semibold">{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{s.name}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
+                    <span className="mt-1 block text-xs wrap-anywhere text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
                   </span>
                   <DriverCard lessonId={s.id} compact label={"View stats for "+s.name} />
                 </li>)}
               </ol>}
           </>}
+            </section>
+          </div>
         </>}
         {tab === "Vehicle" && <FleetPanel fleet={fleet} blocked={false} papers={papers} />}
       </main>
-      <TabBar active={tab} onSelect={t => { setTab(t); window.scrollTo(0, 0); }} />
+
       {sheet && current && state && state !== "Confirm pickup" && <PickupSheet row={current} number={number} total={rows.length} state={state}
-        data={map.today} stops={stops} regNumber={vehicle?.reg}
+        dark={night} data={map.today} stops={stops} regNumber={vehicle?.reg}
         road={!!road} matches={vehicle?.type === current.vehicleType} live={!!live} busy={busy}
         rider={fleet.riders.some(r => r.id === current.id)} notice={notice} error={error}
         onClose={() => setSheet(false)} onNotify={notify} onWatch={() => { watch(current.id); setSheet(false); }} onAbsent={toggle}
         onCommand={cmd => void manage(cmd, current.id)} />}
-    </div>
+    </>
   );
 }
 

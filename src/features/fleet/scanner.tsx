@@ -1,9 +1,12 @@
 "use client";
 
+import { CameraOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export function Scanner({ accept }: { accept: (code: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const [attempt, retry] = useState(0);
+  const [error, setError] = useState("");
   const [message, setMessage] = useState("Opening camera…");
   const callback = useRef(accept);
   useEffect(() => { callback.current = accept; }, [accept]);
@@ -19,7 +22,7 @@ export function Scanner({ accept }: { accept: (code: string) => void }) {
     async function start() {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          setMessage("Camera unavailable. Open in a browser using HTTPS or localhost.");
+          setError("Camera unavailable. Open DriveGuru in a browser on HTTPS or localhost.");
           return;
         }
         const { default: decode } = await import("jsqr");
@@ -45,15 +48,20 @@ export function Scanner({ accept }: { accept: (code: string) => void }) {
           callback.current(qr.data);
         }, 250);
       } catch {
-        if (!stopped) setMessage("Camera unavailable. Check camera permission and try again.");
+        if (!stopped) setError("Check your camera permission and close any other app using the camera.");
         stop();
       }
     }
     start();
     return stop;
-  }, []);
+  }, [attempt]);
   return <>
-    <video ref={video} muted playsInline className="max-h-56 w-full rounded-xl bg-black object-contain"/>
-    <p role="status" className="my-2 text-sm">{message}</p>
+    <video ref={video} hidden={!!error} muted playsInline className="mt-3 max-h-56 w-full rounded-xl bg-black object-contain"/>
+    {error ? <div className="my-3 grid justify-items-center gap-3 rounded-2xl bg-muted p-4 text-center">
+      <CameraOff size={24} className="text-warn"/>
+      <p role="alert" className="text-sm">{error}</p>
+      <button type="button" className="rounded-full border bg-card px-4 text-sm font-medium"
+        onClick={() => { setError(""); setMessage("Opening camera…"); retry(value => value + 1); }}>Retry camera</button>
+    </div> : <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{message}</p>}
   </>;
 }

@@ -7,15 +7,16 @@ import type { Point } from "./route-view";
 export type RouteMapData = {
   /** Road lines [lng, lat] for each route of the day (the instructor's car, school -> stops -> school). */
   paths: Point[][];
+  estimated: boolean;
   /** The car's latest GPS fix while it is out. */
-  position: { lat: number; lng: number; heading: number | null } | null;
+  position: { lat: number; lng: number; recordedAt: string; heading: number | null } | null;
   /** Pickup point per lesson id, from the route when planned. */
   pickups: Record<string, Point>;
   /** Planned drive time of the whole run, in minutes (null when no route). */
   minutes: number | null;
 };
 
-const empty: RouteMapData = { paths: [], position: null, pickups: {}, minutes: null };
+const empty: RouteMapData = { paths: [], estimated: false, position: null, pickups: {}, minutes: null };
 
 /** The instructor's planned routes for the school day containing `day`. Falls back to nothing when routing is unavailable. */
 export async function getRouteMapData(instructorId: string, day: Date): Promise<RouteMapData> {
@@ -32,8 +33,9 @@ export async function getRouteMapData(instructorId: string, day: Date): Promise<
     }
     const fix = routes.find((r) => r.position)?.position ?? null;
     return {
+      estimated: routes.some(route => route.estimated),
       paths: routes.map((r) => r.path).filter((p) => p.length > 1),
-      position: fix ? { lat: fix.lat, lng: fix.lng, heading: fix.heading } : null,
+      position: fix ? { recordedAt: fix.recordedAt.toISOString(), lat: fix.lat, lng: fix.lng, heading: fix.heading } : null,
       pickups,
       minutes: minutes || null,
     };

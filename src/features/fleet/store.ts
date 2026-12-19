@@ -14,7 +14,7 @@ export async function fleetFor(sub: string) {
     .where(eq(v.instructor,sub));
   return { riders, cars: fleet.map(c => ({ id:c.id, type:c.type, name:c.name, reg:c.regNumber, capacity:c.capacity,
     mine:c.instructor===sub, since:c.instructor===sub ? c.assigned?.toISOString() : undefined,
-    label:c.status==="in_service" ? "In repair" : c.instructor ? "On road" : "Available" })) };
+    label:c.status==="breakdown" ? "Broken down" : c.status==="in_service" ? "In repair" : c.instructor ? "On road" : "Available" })) };
 }
 export type Fleet = Awaited<ReturnType<typeof fleetFor>>;
 export type Command = "scan"|"cancel"|"release"|"rotate"|"clear"|"confirm"|"reject"|"start"|"finish"|"drop";
@@ -32,6 +32,7 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
     const riders = await tx.select().from(p).where(eq(p.vehicle,car.id));
     const onboard = riders.filter(r=>r.confirmed).length;
     if (scan) {
+      if (car.status === "breakdown") return "Vehicle broken down.";
       if (repair) return "Vehicle in repair.";
       if (role==="instructor") {
         if (car.instructor) return "Vehicle already assigned.";

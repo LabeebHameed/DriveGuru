@@ -1,49 +1,54 @@
+import type { Viewport } from "next";
 import { DriverCard } from "@/features/ratings/card";
 import "./standalone.css";
-import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { UserRound } from "lucide-react";
 import { requireRole } from "@/server/auth/session";
 import { getActiveCourse } from "@/features/student/queries";
-import { getStudentName } from "@/features/student/profile";
+import { getStudentProfile } from "@/features/student/profile";
 import { initials } from "@/features/student/initials";
-import { logout } from "@/app/login/actions";
-import { MobileTabs } from "@/components/shell/mobile-tabs";
+import { SignOut } from "@/components/shell/profile-controls";
+import { DrivingNav } from "@/components/shell/driving-nav";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { Arrival } from "./arrival";
 import { AvatarMenu } from "./avatar-menu";
+import { Logo } from "@/components/logo";
+import { DrivingApp, ThemeSwitch } from "@/components/shell/driving-app";
 import { HeaderTitle } from "./header-title";
-import { InstallApp } from "./install-app";
+import { InstallApp } from "@/components/shell/install-app";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#151515",
+};
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
   const { sub } = await requireRole("student");
-  const [course, name] = await Promise.all([getActiveCourse(sub), getStudentName(sub)]);
+  const [course, { name }] = await Promise.all([getActiveCourse(sub), getStudentProfile(sub)]);
   const refresher = course?.lessonCount === null;
   return (
-    <div data-student-app="" className={refresher ? "min-h-svh" : "min-h-svh pb-28"}>
+    <DrivingApp>
       <ServiceWorkerRegister />
-      <header className="mx-auto flex h-16 max-w-md items-center justify-between px-4 pt-2">
-        <HeaderTitle />
+      <header className="flex items-center justify-between">
+        <Logo />
         <div className="flex items-center gap-2">
           <InstallApp />
+          <ThemeSwitch />
           <AvatarMenu initials={initials(name)} name={name}>
-            <DriverCard />
-            <form action={logout}>
-              <button type="submit"
-                className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium hover:bg-muted">
-                <LogOut size={16} aria-hidden="true" /> Sign out
-              </button>
-            </form>
+            <Link href="/student/profile"><UserRound size={17}/>My profile</Link>
+            {course && <DriverCard label="Driving stats"/>}
+            <SignOut/>
           </AvatarMenu>
         </div>
       </header>
-      <main className="mx-auto max-w-md px-4">
+      <DrivingNav role="student" refresher={refresher}/>
+      <main data-student-app="">
+        <HeaderTitle />
         <Arrival />
-        <div className="grid gap-3 pb-6">{children}</div>
+        {children}
       </main>
-      {!refresher && <MobileTabs tabs={[
-        { href: "/student/home", label: "Home" },
-        { href: "/student/progress", label: "Progress" },
-        { href: "/student/tests", label: "Tests" },
-      ]} />}
-    </div>
+    </DrivingApp>
   );
 }

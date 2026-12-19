@@ -6,7 +6,7 @@ interface InstallPrompt extends Event {
   prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export function InstallPill() {
+export function InstallApp() {
   const [installed, setInstalled] = useState(false);
   const pending = useRef<InstallPrompt | null>(null);
   const help = useRef<HTMLDialogElement>(null);
@@ -53,12 +53,20 @@ export function InstallPill() {
         </button>
       )}
       <dialog ref={help} aria-labelledby="install-title"
-        className="m-auto w-[min(90vw,24rem)] rounded-[28px] bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50">
+        className="m-auto w-[min(90vw,24rem)] rounded-3xl bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50">
         <h2 id="install-title" className="text-lg font-semibold">Install DriveGuru</h2>
-        <p className="mt-3 text-sm">On iPhone or iPad, open this page in Safari, tap Share, then Add to Home Screen.</p>
-        <p className="mt-3 text-sm">On Android or desktop, open the browser menu and choose Install app or Add to Home screen if available.</p>
-        <form method="dialog" className="mt-5 text-right">
-          <button className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">Close</button>
+        <dl className="my-5 grid gap-4 text-sm">
+          <div>
+            <dt className="font-semibold">iPhone or iPad</dt>
+            <dd className="mt-1 text-muted-foreground">Open this page in Safari. Tap Share, then Add to Home Screen.</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Android or desktop</dt>
+            <dd className="mt-1 text-muted-foreground">Open your browser menu and choose Install app or Add to Home screen, if available.</dd>
+          </div>
+        </dl>
+        <form method="dialog">
+          <button className="h-11 w-full rounded-full bg-primary text-sm font-medium text-primary-foreground">Close</button>
         </form>
       </dialog>
     </>

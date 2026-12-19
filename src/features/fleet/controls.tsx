@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CarFront, Bike, Fuel, ScanLine, TriangleAlert, Wrench, X } from "lucide-react";
+import { ChevronRight, Search, ScanLine, X } from "lucide-react";
+import { VehiclePortrait } from "./vehicle-portrait";
+import { Status, VehicleSummary } from "./vehicle-summary";
 import { Scanner } from "./scanner";
 import { instructorRevision, run } from "./actions";
-import type { Command, Fleet } from "./store";
+import type { Fleet } from "./store";
 import type { Papers } from "@/features/instructor/papers-query";
 
 const primary = "flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-50";
@@ -44,20 +46,19 @@ export function Refresh() {
   return null;
 }
 
-export function VehicleScan({disabled=false,variant="pill"}:{disabled?:boolean;variant?:"pill"|"icon"}) {
+function VehicleScan() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open,setOpen] = useState(false);
   const [busy,start] = useTransition();
   const [error,setError] = useState("");
   return <>
-    <button disabled={disabled || busy} aria-label={variant==="icon"?"Scan a car’s QR sticker":undefined}
-      className={variant==="icon" ? "grid size-[38px] place-items-center rounded-full border bg-card disabled:opacity-40" : primary}
-      onClick={()=>{setOpen(true);setError("");dialog.current?.showModal();}}>
-      <ScanLine size={variant==="icon"?16:18} aria-hidden="true"/>{variant==="pill" && "Scan QR"}
+    <button aria-haspopup="dialog" disabled={busy} className={primary}
+      onClick={() => { setOpen(true); setError(""); dialog.current?.showModal(); }}>
+      <ScanLine size={18} aria-hidden="true"/>Scan QR
     </button>
-    <dialog ref={dialog} onClose={()=>setOpen(false)} className="m-auto w-[90%] max-w-sm rounded-[28px] bg-card p-5 text-foreground backdrop:bg-black/50">
+    <dialog ref={dialog} aria-label="Scan vehicle QR" onClose={()=>setOpen(false)} className="m-auto w-[90%] max-w-sm rounded-[28px] bg-card p-5 text-foreground backdrop:bg-black/50">
       <div className="mb-3 flex items-center justify-between"><strong>Scan vehicle QR</strong>
-        <button aria-label="Close scanner" onClick={()=>dialog.current?.close()}><X/></button></div>
+        <button aria-label="Close scanner" className="rounded-full bg-muted" onClick={()=>dialog.current?.close()}><X/></button></div>
       {open && <Scanner accept={code=>{
         setOpen(false);
         start(async()=>{
@@ -74,91 +75,89 @@ export function VehicleScan({disabled=false,variant="pill"}:{disabled?:boolean;v
   </>;
 }
 
-/** Side view of the car on the hero card. */
-function CarArt() {
-  return <svg width="190" height="96" viewBox="0 0 190 96" aria-hidden="true">
-    <ellipse cx="95" cy="86" rx="80" ry="6" fill="#17603f" opacity="0.15"/>
-    <path d="M14 66 V52 Q14 44 24 42 L52 38 L74 20 Q80 16 90 16 H128 Q138 16 146 24 L160 40 Q176 42 178 52 V66 Q178 72 172 72 H20 Q14 72 14 66 Z" fill="#151515"/>
-    <path d="M80 24 H104 V40 H62 Z" fill="#cfe3d7"/><path d="M110 24 H128 Q134 24 140 30 L148 40 H110 Z" fill="#cfe3d7"/>
-    <circle cx="50" cy="72" r="13" fill="#151515" stroke="#e3f0e8" strokeWidth="4"/><circle cx="50" cy="72" r="5" fill="#6b6b66"/>
-    <circle cx="144" cy="72" r="13" fill="#151515" stroke="#e3f0e8" strokeWidth="4"/><circle cx="144" cy="72" r="5" fill="#6b6b66"/>
-  </svg>;
-}
+export function FleetPanel({ fleet, blocked, papers }: { fleet: Fleet; blocked: boolean; papers: Papers | null }) {
+  const { cars, riders } = fleet;
+  const car = cars.find(vehicle => vehicle.mine);
+  const [busy, start] = useTransition();
+  const [error, setError] = useState("");
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [query, setQuery] = useState("");
+  const confirmReturn = useRef<HTMLDialogElement>(null);
+  const onboard = riders.filter(r => r.confirmed).length;
+  const available = cars.filter(vehicle => vehicle.label === "Available");
+  const normalize = (text: string) => text.toLowerCase().replaceAll(/\s/g, "");
+  const shown = (availableOnly ? available : cars)
+    .filter(vehicle => normalize(vehicle.name + vehicle.reg).includes(normalize(query)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
-const statusChip = (label:string) => label==="Available" ? "bg-muted text-ink-2" : label==="On road" ? "bg-accent-tint text-primary" : "bg-bad-tint text-bad";
-
-export function FleetPanel({fleet,blocked,papers}:{fleet:Fleet;blocked:boolean;papers?:Papers|null}) {
-  const {cars,riders} = fleet;
-  const car = cars.find(c=>c.mine);
-  const [busy,start] = useTransition();
-  const [error,setError] = useState("");
-  const [free,setFree] = useState(false);
-  const repair = car?.label==="In repair";
-  const onboard = riders.filter(r=>r.confirmed).length;
-  const sorted = [...cars].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  const shown = free ? sorted.filter(c=>c.label==="Available") : sorted;
-  function change(cmd:Command) {
+  function release() {
     if (!car) return;
-    if (cmd==="cancel" && !confirm(repair ? "Cancel assignment? The vehicle stays in repair until cleared by an admin." : "Release this vehicle and dismiss pending check-ins?")) return;
-    start(async()=>setError(await run(cmd,car.id,car.since)));
+    start(async () => {
+      try {
+        setError(await run("cancel", car.id, car.since));
+      } catch {
+        setError("Couldn’t return the vehicle. Check your connection and try again.");
+      }
+      confirmReturn.current?.close();
+    });
   }
-  const tile = "flex h-[76px] flex-col items-center justify-center gap-[7px] rounded-[22px] border bg-card text-xs";
-  return <section>
-    {car ? <>
-      <div className="overflow-hidden rounded-[28px] border bg-card">
-        <div className="relative flex h-32 items-center justify-center bg-accent-tint">
-          <CarArt/>
-          <span className={"absolute top-3 left-3 flex h-6 items-center gap-1.5 rounded-full bg-card px-2.5 text-[11px] font-medium "+(car.label==="In repair"?"text-bad":"text-primary")}>
-            <span className="size-1.5 rounded-full bg-current"/>{car.label}</span>
-          <span className="absolute top-3 right-3 flex h-6 items-center rounded-full bg-card px-2.5 text-[11px] font-medium">{car.name}</span>
-        </div>
-        <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4">
-          <div>
-            <div className="text-[19px] font-semibold tracking-tight">{car.reg}</div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">{car.type==="car"?"Car":"Two-wheeler"} · {onboard}/{car.capacity} students on board</div>
-          </div>
-          {papers && <div className="grid grid-cols-3 gap-1.5">
-            {papers.items.map(p=><div key={p.label} className={"rounded-[14px] px-2.5 py-[9px] "+(p.tone==="warn"?"bg-warn-tint text-warn":"bg-background")}>
-              <div className={"text-[10px] "+(p.tone==="warn"?"":"text-muted-foreground")}>{p.label}</div>
-              <div className="mt-0.5 text-xs font-medium">{p.text}</div>
-            </div>)}
-          </div>}
-          <div className="flex items-center justify-between gap-3">
-            <button className="h-9 rounded-full border px-4 text-xs font-medium disabled:opacity-50" disabled={busy||blocked||!!onboard} onClick={()=>change("cancel")}>Cancel assignment</button>
-            <Link href={"/instructor/vehicle?id="+car.id} className="text-xs font-medium text-primary">Details</Link>
-          </div>
-          {(blocked||!!onboard) && <p className="text-xs text-muted-foreground">End driving and drop off students before changing the vehicle.</p>}
-        </div>
-      </div>
-      <div className="mt-2.5 grid grid-cols-3 gap-2">
-        <Link className={tile} href={"/instructor/vehicle?id="+car.id+"&kind=Fuel%20expense"}><Fuel size={20} strokeWidth={1.8} aria-hidden="true"/>Log fuel</Link>
-        <Link className={tile} href={"/instructor/vehicle?id="+car.id+"&kind=Maintenance%20expense"}><Wrench size={20} strokeWidth={1.8} aria-hidden="true"/>Service</Link>
-        <Link className={tile+" !border-0 !bg-bad-tint font-medium text-bad"} href={"/instructor/vehicle?id="+car.id+"&kind=Vehicle%20remarks"}><TriangleAlert size={20} strokeWidth={1.8} aria-hidden="true"/>Report issue</Link>
-      </div>
-    </> : <div className="flex flex-col items-center gap-3 rounded-[28px] border bg-card px-6 py-8 text-center">
-      <div className="grid size-14 place-items-center rounded-full bg-accent-tint text-primary"><ScanLine size={24} aria-hidden="true"/></div>
-      <div className="text-[15px] font-semibold">Scan a car’s QR to start</div>
-      <p className="text-sm text-muted-foreground">Scan the sticker inside an available vehicle to claim it.</p>
-      <VehicleScan/>
-    </div>}
-    {error && <p role="alert" className="mt-2 text-sm">{error}</p>}
-    <div className="mt-5 mb-2.5 flex items-center justify-between">
-      <h2 className="text-sm font-semibold">School fleet</h2>
-      <div className="flex gap-1" role="group" aria-label="Filter fleet">
-        {([["All "+cars.length,false],["Free "+cars.filter(c=>c.label==="Available").length,true]] as const).map(([label,value])=>
-          <button key={label} aria-pressed={free===value} onClick={()=>setFree(value)}
-            className={"flex h-6 items-center rounded-full px-[9px] text-[11px] "+(free===value?"bg-foreground text-background":"border bg-card")}>{label}</button>)}
-      </div>
+
+  return <>
+    <div className="route-heading">
+      <h1>My vehicle</h1>
+      {car && <button aria-haspopup="dialog" className="return-car" disabled={busy || blocked || onboard > 0}
+        onClick={() => confirmReturn.current?.showModal()}>Return vehicle</button>}
     </div>
-    <ul className="grid grid-cols-2 gap-2">
-      {shown.map(c=><li key={c.id}>
-        <Link href={"/instructor/vehicle?id="+c.id} className="flex h-full flex-col gap-2 rounded-[20px] border bg-card p-3 hover:border-primary">
-          <div className="flex items-start justify-between gap-2"><span className="min-w-0"><span className="block font-semibold">{c.name.split(" – ")[0]}</span>
-            {c.name.includes(" – ") && <span className="block truncate text-[11px] text-muted-foreground">{c.name.split(" – ").slice(1).join(" – ")}</span>}</span>
-            <span className={"flex h-5 shrink-0 items-center rounded-full px-2 text-[10px] font-medium "+statusChip(c.label)}>{c.label}</span></div>
-          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{c.type==="car"?<CarFront size={13} aria-hidden="true"/>:<Bike size={13} aria-hidden="true"/>}{c.reg}</div>
-        </Link>
-      </li>)}
-    </ul>
-  </section>;
+    <div className="fleet-layout">
+      <div className="grid min-w-0 gap-3">
+        {car ? <>
+          <VehicleSummary vehicle={car} papers={papers?.vehicleId === car.id ? papers.items : undefined} onboard={onboard} details/>
+          {(blocked || onboard > 0) && <p className="text-sm text-warn">End driving and drop off students before returning the vehicle.</p>}
+          <dialog ref={confirmReturn} aria-labelledby="return-title" className="m-auto w-[min(90vw,24rem)] rounded-3xl bg-card p-5 backdrop:bg-black/60">
+            <h2 id="return-title" className="text-lg font-semibold">Return {car.name}?</h2>
+            <p className="my-4 text-sm text-muted-foreground">This ends your assignment and dismisses pending check-ins.
+              {car.label === "In repair" && " The vehicle stays in repair until cleared by an admin."}</p>
+            <div className="flex justify-end gap-2">
+              <button className={secondary} disabled={busy} onClick={() => confirmReturn.current?.close()}>Cancel</button>
+              <button className={primary} disabled={busy} onClick={release}>{busy ? "Returning…" : "Return vehicle"}</button>
+            </div>
+          </dialog>
+        </> : <section className="panel grid justify-items-center gap-3 px-6 py-10 text-center">
+          <ScanLine className="text-primary" size={38}/>
+          <h2 className="text-lg font-semibold">Check out a vehicle</h2>
+          <p className="mb-2 text-sm text-muted-foreground">Scan the QR sticker inside an available vehicle.</p>
+          <VehicleScan/>
+        </section>}
+        {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+      </div>
+      <section className="panel fleet-directory">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold tracking-tight">School fleet</h2>
+          <div className="fleet-switch" role="group" aria-label="Filter fleet">
+            <button aria-pressed={!availableOnly} onClick={() => setAvailableOnly(false)}>All <span>{cars.length}</span></button>
+            <button aria-pressed={availableOnly} onClick={() => setAvailableOnly(true)}>Available <span>{available.length}</span></button>
+          </div>
+        </div>
+        <label className="fleet-search">
+          <Search size={17}/>
+          <input aria-label="Search fleet" type="search" value={query} onChange={event => setQuery(event.target.value)}
+            placeholder="Model or registration"/>
+        </label>
+        {!shown.length && <p className="py-6 text-center text-sm text-muted-foreground">No matching vehicles.</p>}
+        <ul className="divide-y">
+          {shown.map(vehicle => <li key={vehicle.id}>
+            <Link className="fleet-row" href={"/instructor/vehicle?id=" + vehicle.id}>
+              <div className="vehicle-thumb"><VehiclePortrait type={vehicle.type} name={vehicle.name}/></div>
+              <div className="min-w-0">
+                <span className="block text-sm font-medium wrap-anywhere">{vehicle.name}</span>
+                <span className="text-xs text-muted-foreground">{vehicle.reg}{vehicle.mine && " · Assigned to you"}</span>
+              </div>
+              <Status label={vehicle.label}/>
+              <ChevronRight size={16} className="text-muted-foreground"/>
+            </Link>
+          </li>)}
+        </ul>
+      </section>
+    </div>
+  </>;
 }

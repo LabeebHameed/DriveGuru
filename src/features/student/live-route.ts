@@ -8,10 +8,12 @@ const clock = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour:
 
 /** The learner's car and road line for today's lesson, ready to hand to a client map. Only plain values. */
 export type LiveRoute = {
+  estimated: boolean;
+  stale: boolean;
   carName: string;
   carReg: string;
   instructor: string | null;
-  car: { lat: number; lng: number; heading: number | null } | null;
+  car: { lat: number; lng: number; recordedAt: string; heading: number | null } | null;
   /** Road driven so far (solid) and still to drive (dashed), as [lng, lat]. */
   behind: Point[];
   ahead: Point[];
@@ -47,12 +49,15 @@ export async function getLiveRoute(lesson: { id: string; instructorId: string; s
     const driven = lengthKm(split.behind);
     const left = lengthKm(ahead);
     const eta = route.etas.find((e) => e.lessonId === lesson.id);
-    const arrival = waiting ? eta?.pickupEtaAt ?? null : null;
+    const stale = !!position && now.getTime() - position.recordedAt.getTime() > 120_000;
+    const arrival = waiting && !stale ? eta?.pickupEtaAt ?? null : null;
     return {
+      estimated: route.estimated,
+      stale,
       carName: route.car.name,
       carReg: route.car.regNumber,
       instructor: route.instructor?.name ?? null,
-      car: position ? { lat: position.lat, lng: position.lng, heading: position.heading } : null,
+      car: position ? { recordedAt: position.recordedAt.toISOString(), lat: position.lat, lng: position.lng, heading: position.heading } : null,
       behind: split.behind,
       ahead,
       progress: position && driven + left > 0 ? driven / (driven + left) : null,
