@@ -1,0 +1,35 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getDb } from "@/db/client";
+import { users } from "@/db/schema";
+import { verifyPassword } from "@/server/auth/password";
+import { homeForRole } from "@/server/auth/roles";
+import { endSession, startSession } from "@/server/auth/session";
+
+export type LoginState = { error?: string };
+
+const credentials = z.object({ email: z.email(), password: z.string().min(1) });
+
+export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const parsed = credentials.safeParse({
+    email: String(formData.get("email") ?? "").trim().toLowerCase(),
+    password: String(formData.get("password") ?? ""),
+  });
+  const invalid = { error: "Wrong email or password." };
+  if (!parsed.success) return invalid;
+
+  const db = await getDb();
+  const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
+  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) return invalid;
+
+  await startSession(user);
+  redirect(homeForRole(user.role));
+}
+
+export async function logout() {
+  await endSession();
+  redirect("/login");
+}

@@ -1,0 +1,29 @@
+# Owners per path. Last matching pattern wins.
+
+# Core / shared: Labeeb. Shared code changes go through him.
+*                         @LabeebHameed
+/src/server/              @LabeebHameed
+/src/db/                  @LabeebHameed
+/src/components/shell/    @LabeebHameed
+/src/proxy.ts             @LabeebHameed
+/.github/                 @LabeebHameed
+
+# UI (Vishnu): design system and styling.
+# TODO: replace with Vishnu's GitHub handle
+/src/components/ui/       @LabeebHameed
+/src/app/globals.css      @LabeebHameed
+# Vishnu may also edit markup/styling (not data, queries or actions) of every role page.
+
+# Admin (Labeeb)
+/src/app/admin/           @LabeebHameed
+/src/features/admin/      @LabeebHameed
+
+# Instructor (Dawn)
+# TODO: replace with Dawn's GitHub handle
+/src/app/instructor/      @LabeebHameed
+/src/features/instructor/ @LabeebHameed
+
+# Student (Yasin)
+# TODO: replace with Yasin's GitHub handle
+/src/app/student/         @LabeebHameed
+/src/features/student/    @LabeebHameed

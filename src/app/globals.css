@@ -1,0 +1,132 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --color-surface: var(--surface);
+    --color-line: var(--line);
+    --color-ink-2: var(--ink-2);
+    --color-accent-tint: var(--accent-tint);
+    --color-warn: var(--warn);
+    --color-warn-tint: var(--warn-tint);
+    --color-bad: var(--bad);
+    --color-bad-tint: var(--bad-tint);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* DriveGuru tokens. Ground, surface, line and ink come from the owner-approved mockup. */
+:root {
+    --surface: #ffffff;
+    --line: #e3e2dc;
+    --ink-2: #4a4a46;
+    --accent-tint: #e3f0e8;
+    --warn: #7a4f00;
+    --warn-tint: #fbf0d9;
+    --bad: #9a2f27;
+    --bad-tint: #fbe6e3;
+    --background: #f4f4f1;
+    --foreground: #151515;
+    --card: var(--surface);
+    --card-foreground: var(--foreground);
+    --popover: var(--surface);
+    --popover-foreground: var(--foreground);
+    --primary: #17603f;
+    --primary-foreground: #ffffff;
+    --secondary: #efeee9;
+    --secondary-foreground: #151515;
+    --muted: #efeee9;
+    --muted-foreground: #6b6b66;
+    --accent: #f2f1ec;
+    --accent-foreground: #151515;
+    --destructive: #9a2f27;
+    --border: var(--line);
+    --input: #d3d2ca;
+    --ring: #17603f;
+    --chart-1: #17603f;
+    --chart-2: #4a4a46;
+    --chart-3: #7a4f00;
+    --chart-4: #9a2f27;
+    --chart-5: #6b6b66;
+    --radius: 0.625rem;
+}
+
+.dark {
+    --surface: #1b1b1a;
+    --line: #2a2a28;
+    --ink-2: #c4c4bd;
+    --accent-tint: #173326;
+    --warn: #e0b04f;
+    --warn-tint: #33280f;
+    --bad: #ef8a80;
+    --bad-tint: #3a1c19;
+    --background: #121211;
+    --foreground: #f1f1ec;
+    --primary: #3fa574;
+    --primary-foreground: #0c1a13;
+    --secondary: #242422;
+    --secondary-foreground: #f1f1ec;
+    --muted: #242422;
+    --muted-foreground: #9a9a93;
+    --accent: #242422;
+    --accent-foreground: #f1f1ec;
+    --destructive: #ef8a80;
+    --input: #3a3a37;
+    --ring: #3fa574;
+    --chart-1: #3fa574;
+    --chart-2: #c4c4bd;
+    --chart-3: #e0b04f;
+    --chart-4: #ef8a80;
+    --chart-5: #9a9a93;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
+}
