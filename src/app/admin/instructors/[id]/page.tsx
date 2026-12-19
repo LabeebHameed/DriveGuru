@@ -52,11 +52,11 @@ export default async function InstructorPage({ params, searchParams }: { params:
   const unpaid = payouts.filter((p) => !p.paidAt);
 
   return (
-    <AdminShell title="Instructor">
+    <AdminShell title="Instructor" actions={<Link className="text-sm font-medium text-primary hover:underline" href="/admin/instructors">All instructors</Link>}>
       <div className="flex flex-col gap-6">
         <Notice error={first(sp.error)}>{first(sp.ok)}</Notice>
 
-        <section className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
+        <section className="flex flex-col gap-6 rounded-2xl p-4 sm:p-6 ring-1 ring-foreground/10">
           <InstructorProfile
             instructor={{
               id: instructor.id,
@@ -76,10 +76,10 @@ export default async function InstructorPage({ params, searchParams }: { params:
             joined={formatDate(instructor.createdAt)}
           />
 
-          <div className="flex flex-col divide-y border-t text-sm [&>div]:py-2">
+          <div className="flex flex-col divide-y border-t text-sm [&>div]:py-4">
             {/* Workload */}
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">Workload</span>
+              <span className="text-base font-semibold tracking-tight">Workload</span>
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                 <span>
                   <span className="font-medium tabular-nums">{stats?.lessonsThisWeek ?? 0}</span> <span className="text-muted-foreground">lessons this week</span>
@@ -95,8 +95,8 @@ export default async function InstructorPage({ params, searchParams }: { params:
 
             {/* Leave */}
             <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Leave</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-base font-semibold tracking-tight">Leave</span>
                 <Modal title="Mark leave" trigger={<PlusIcon />} triggerSize="icon-xs" triggerLabel="Mark leave">
                   <LeaveForm instructorId={instructor.id} />
                 </Modal>
@@ -104,7 +104,7 @@ export default async function InstructorPage({ params, searchParams }: { params:
               <div className="flex flex-wrap items-center gap-1.5">
                 {leave.length ? (
                   leave.map(({ leave: l, affectedLessons }) => (
-                    <span key={l.id} className="flex items-center gap-1 rounded-full bg-muted py-0.5 pr-1 pl-2.5 text-xs">
+                    <span key={l.id} className="flex flex-wrap items-center gap-1 rounded-full bg-muted py-0.5 pr-1 pl-2.5 text-xs">
                       {formatYmd(l.fromDate)}
                       {l.toDate !== l.fromDate ? ` – ${formatYmd(l.toDate)}` : ""}
                       {l.reason ? <span className="text-muted-foreground">· {l.reason}</span> : null}
@@ -130,7 +130,7 @@ export default async function InstructorPage({ params, searchParams }: { params:
             {/* Pay */}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted-foreground">
+                <span className="text-base font-semibold tracking-tight">
                   Pay · {customPeriod ? `${formatYmd(from)} to ${formatYmd(to)}` : "this month"}
                 </span>
                 {pay ? (
@@ -224,8 +224,8 @@ export default async function InstructorPage({ params, searchParams }: { params:
         </section>
 
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[17px] font-semibold tracking-tight">
               Lessons <span className="font-normal text-muted-foreground">· {lessons.upcoming.length} upcoming</span>
             </h2>
             {ordered.length > LESSON_ROWS ? (

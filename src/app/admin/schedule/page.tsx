@@ -1,4 +1,6 @@
+import { CalendarDays, CircleAlert, MapPin } from "lucide-react";
 import Link from "next/link";
+import { AlertTriangleIcon, CalendarPlusIcon, CarIcon, ChevronLeftIcon, ChevronRightIcon, MapPinIcon, UserIcon } from "lucide-react";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -8,7 +10,7 @@ import { BookForm } from "@/features/admin/schedule/book-form";
 import { LessonActions } from "@/features/admin/schedule/lesson-actions";
 import { getDaySchedule } from "@/features/admin/schedule/queries";
 import { Timeline, type TimelineRow } from "@/features/admin/schedule/timeline";
-import { Empty, Section, StatCard, Table } from "@/features/admin/ui";
+import { Empty, Summary, Section, StatCard } from "@/features/admin/ui";
 import { formatDate, formatInr, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { requireRole } from "@/server/auth/session";
@@ -80,8 +82,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     };
   });
 
-  const nav = (href: string, label: string, active = false) => (
-    <Link href={href} className={cn(buttonVariants({ variant: active ? "default" : "outline", size: "sm" }))}>
+  const nav = (href: string, label: React.ReactNode, active = false, ariaLabel?: string) => (
+    <Link href={href} aria-label={ariaLabel} aria-current={active ? "page" : undefined} className={cn(buttonVariants({ variant: active ? "default" : "outline", size: "sm" }))}>
       {label}
     </Link>
   );
@@ -90,96 +92,130 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     <AdminShell
       title="Schedule"
       actions={
-        <>
-          {nav(shift(-1), "Previous")}
+        <div className="flex items-center gap-1.5">
+          {nav(shift(-1), <ChevronLeftIcon className="size-4" />, false, "Previous day")}
           {nav(`/admin/schedule?view=${view}`, "Today")}
-          {nav(shift(1), "Next")}
-        </>
+          {nav(shift(1), <ChevronRightIcon className="size-4" />, false, "Next day")}
+        </div>
       }
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-medium">{formatDate(day)}</h2>
-          <ActionForm action={sendRemindersAction} label="Send tomorrow's reminders" variant="secondary" />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard label="Lessons" value={data.counters.lessons} hint="Scheduled and completed" />
-          <StatCard label="Needs attention" value={data.counters.attention} hint="Leave, broken vehicle or double-booking" className={data.counters.attention ? "ring-destructive/40" : undefined} />
-          <StatCard label="Pickups" value={data.counters.pickups} hint="Lessons with a pickup address" />
-        </div>
-
-        <Section
-          title="The 7 AM rush"
-          actions={
-            <div className="flex gap-1">
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{formatDate(day)}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl bg-muted/60 p-1">
               {nav(`/admin/schedule?date=${key}&view=instructors`, "By instructor", view === "instructors")}
               {nav(`/admin/schedule?date=${key}&view=vehicles`, "By vehicle", view === "vehicles")}
             </div>
-          }
-        >
-          <Timeline rows={view === "instructors" ? instructorRows : vehicleRows} empty={view === "instructors" ? "No active instructors." : "No vehicles."} />
-        </Section>
+            <ActionForm action={sendRemindersAction} label="Send reminders" variant="secondary" />
+          </div>
+        </div>
 
-        <Section title="Book a lesson">
-          <BookForm
-            date={key}
-            enrollments={data.enrollments.map((e) => ({ id: e.id, label: `${e.student} · ${e.course}` }))}
-            instructors={data.instructors.map((i) => ({ id: i.id, label: i.name }))}
-            vehicles={data.vehicles.filter((v) => v.status === "available").map((v) => ({ id: v.id, label: `${v.name} (${v.regNumber})` }))}
+        <Summary columns={3}>
+          <StatCard icon={CalendarDays} label="Lessons" value={data.counters.lessons} hint="Scheduled and completed" />
+          <StatCard icon={CircleAlert} label="Needs attention" value={data.counters.attention} hint="Leave, broken vehicle or double-booking" className={data.counters.attention ? "text-red-800" : undefined} />
+          <StatCard icon={MapPin} label="Pickups" value={data.counters.pickups} hint="Lessons with a pickup address" />
+        </Summary>
+
+        <details className="group rounded-2xl bg-card ring-1 ring-foreground/10">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-semibold text-primary hover:bg-muted/40">
+            <span className="flex items-center gap-2">
+              <CalendarPlusIcon className="size-4 text-primary" />
+              Book a lesson
+            </span>
+            <span className="text-xs text-primary group-open:hidden">Expand</span>
+            <span className="hidden text-xs text-primary group-open:inline">Collapse</span>
+          </summary>
+          <div className="border-t border-border/60 px-5 py-5">
+            <BookForm
+              date={key}
+              enrollments={data.enrollments.map((e) => ({ id: e.id, label: `${e.student} · ${e.course}` }))}
+              instructors={data.instructors.map((i) => ({ id: i.id, label: i.name }))}
+              vehicles={data.vehicles.filter((v) => v.status === "available").map((v) => ({ id: v.id, label: `${v.name} (${v.regNumber})` }))}
+            />
+          </div>
+        </details>
+
+        <Section title="Timeline">
+          <Timeline
+            rows={view === "instructors" ? instructorRows : vehicleRows}
+            empty={view === "instructors" ? "No active instructors." : "No vehicles."}
+            isToday={key === ymd(new Date())}
           />
         </Section>
 
-        <Section title="Lessons">
+
+
+        <Section
+          title="Lessons"
+          actions={<span className="text-xs text-muted-foreground">{data.lessons.length} total</span>}
+        >
           {data.lessons.length === 0 ? (
             <Empty>No lessons on this day.</Empty>
           ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Learner</th>
-                  <th>Instructor</th>
-                  <th>Vehicle</th>
-                  <th>Pickup</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {data.lessons.map((l) => {
-                  const issues = data.issues.get(l.id);
-                  return (
-                    <tr key={l.id} className={l.status === "cancelled" ? "text-muted-foreground" : undefined}>
-                      <td className="whitespace-nowrap">
-                        {formatTime(l.startsAt)}
+            <div className="flex flex-col gap-3">
+              {data.lessons.map((l) => {
+                const issues = data.issues.get(l.id);
+                const cancelled = l.status === "cancelled";
+                return (
+                  <div
+                    key={l.id}
+                    className={cn(
+                      "flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between",
+                      cancelled && "opacity-65",
+                      issues && "ring-destructive/40",
+                    )}
+                  >
+                    <div className="flex min-w-0 items-start gap-4">
+                      <div className="w-20 shrink-0">
+                        <div className="text-sm font-semibold tabular-nums">{formatTime(l.startsAt)}</div>
                         <div className="text-xs text-muted-foreground">{l.durationMinutes} min</div>
-                      </td>
-                      <td>
-                        {l.student}
-                        <div className="text-xs text-muted-foreground">
-                          {kindLabel[l.kind] ?? l.kind}
-                          {l.priceInr ? ` · ${formatInr(l.priceInr)}` : ""}
+                      </div>
+
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{l.student}</span>
+                          <Badge variant="outline">{kindLabel[l.kind] ?? l.kind}</Badge>
+                          <Badge variant={statusVariant[l.status]} className="capitalize">{l.status.replace("_", " ")}</Badge>
+                          {cancelled && l.lateCancel ? <Badge variant="outline">late</Badge> : null}
+                          {l.priceInr ? <span className="text-xs font-medium text-muted-foreground tabular-nums">{formatInr(l.priceInr)}</span> : null}
                         </div>
-                      </td>
-                      <td>{l.instructorName}</td>
-                      <td>{l.vehicleName ?? "—"}</td>
-                      <td className="max-w-56 truncate" title={l.pickupAddress ?? undefined}>
-                        {l.pickupAddress ?? "—"}
-                      </td>
-                      <td>
-                        <div className="flex flex-wrap items-center gap-1">
-                          <Badge variant={statusVariant[l.status]}>{l.status.replace("_", " ")}</Badge>
-                          {l.status === "cancelled" && l.lateCancel ? <Badge variant="outline">late</Badge> : null}
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                          <span className="flex items-center gap-1">
+                            <UserIcon className="size-3.5" />
+                            {l.instructorName}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <CarIcon className="size-3.5" />
+                            {l.vehicleName ?? "No vehicle"}
+                          </span>
+                          {l.pickupAddress ? (
+                            <span className="flex min-w-0 items-center gap-1 truncate" title={l.pickupAddress}>
+                              <MapPinIcon className="size-3.5 shrink-0" />
+                              <span className="truncate">{l.pickupAddress}</span>
+                            </span>
+                          ) : null}
                         </div>
-                        {issues ? <div className="mt-1 text-xs text-destructive">{issues.join(", ")}</div> : null}
-                      </td>
-                      <td>{l.status === "scheduled" ? <LessonActions lessonId={l.id} startsAtLocal={localInput(l.startsAt)} /> : null}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
+
+                        {issues ? (
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+                            <AlertTriangleIcon className="size-3.5 shrink-0" />
+                            {issues.join(", ")}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {l.status === "scheduled" ? (
+                      <div className="shrink-0 sm:pl-4">
+                        <LessonActions lessonId={l.id} startsAtLocal={localInput(l.startsAt)} />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </Section>
       </div>

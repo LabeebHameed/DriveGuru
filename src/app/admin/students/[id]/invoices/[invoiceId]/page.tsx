@@ -33,10 +33,10 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         <Link href={`/admin/students/${id}#billing`} className="text-xs text-muted-foreground underline-offset-4 hover:underline print:hidden">← Back to {student?.name ?? "student"}</Link>
         {ok ? <p className="rounded-2xl bg-primary/10 px-4 py-2 text-sm print:hidden">{ok}</p> : null}
 
-        <div className="flex flex-col gap-6 rounded-2xl bg-card p-8 ring-1 ring-foreground/10 print:rounded-none print:p-0 print:ring-0">
+        <div className="flex flex-col gap-6 rounded-2xl bg-card p-4 sm:p-8 ring-1 ring-foreground/10 print:rounded-none print:p-0 print:ring-0">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="text-lg font-semibold">{SCHOOL.name}</div>
+              <div className="text-2xl font-semibold tracking-tight text-primary print:text-black">{SCHOOL.name}</div>
               <div className="text-sm text-muted-foreground">{SCHOOL.city}</div>
               <div className="text-sm text-muted-foreground">GSTIN: {SCHOOL.gstin}</div>
             </div>
@@ -57,7 +57,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             {student?.email ? <div>{student.email}</div> : null}
           </div>
 
-          <table className="w-full text-sm [&_td]:py-1.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_tr]:border-b">
+          <table className="w-full text-xs sm:text-sm [&_td]:py-2 [&_td]:px-1 [&_th]:px-1 [&_thead]:bg-muted [&_th]:py-1.5 [&_th:not(.text-right)]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_tr]:border-b">
             <thead>
               <tr><th>School fees</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Amount</th></tr>
             </thead>
@@ -78,7 +78,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           </table>
 
           {govtItems.length > 0 ? (
-            <table className="w-full text-sm [&_td]:py-1.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_tr]:border-b">
+            <table className="w-full text-xs sm:text-sm [&_td]:py-2 [&_td]:px-1 [&_th]:px-1 [&_thead]:bg-muted [&_th]:py-1.5 [&_th:not(.text-right)]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_tr]:border-b">
               <thead>
                 <tr><th>Government (RTO) fees, collected on your behalf, no GST</th><th className="text-right">Amount</th></tr>
               </thead>
@@ -94,14 +94,14 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <div className="ml-auto flex w-full max-w-xs flex-col gap-1 text-sm">
             <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>Grand total</span><span className="tabular-nums">{formatInr(inv.totalInr)}</span></div>
             <div className="flex justify-between text-muted-foreground"><span>Payments received</span><span className="tabular-nums">{formatInr(paidInr)}</span></div>
-            <div className="flex justify-between font-medium"><span>Balance due</span><span className="tabular-nums">{formatInr(balanceInr)}</span></div>
+            <div className="flex justify-between rounded-lg bg-secondary p-3 font-semibold text-primary print:text-black"><span>Balance due</span><span className="tabular-nums">{formatInr(balanceInr)}</span></div>
           </div>
 
           {payments.length > 0 ? (
             <div className="text-xs text-muted-foreground">
               <div className="mb-1 font-medium uppercase">Payments</div>
               {payments.map((p) => (
-                <div key={p.id} className="flex justify-between">
+                <div key={p.id} className="flex flex-wrap justify-between gap-2">
                   <span>{formatDate(p.paidAt)} · {METHOD_LABEL[p.method]}{p.reference ? ` · ${p.reference}` : ""}</span>
                   <span className="tabular-nums">{formatInr(p.amountInr)}</span>
                 </div>

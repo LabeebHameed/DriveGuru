@@ -84,8 +84,8 @@ export function ActionForm({
 /** Label + control stack used across the admin forms. */
 export function FormField({ label, htmlFor, children, className }: { label: string; htmlFor?: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <label htmlFor={htmlFor} className="text-[13px] font-medium text-ink-2">
         {label}
       </label>
       {children}
@@ -95,7 +95,7 @@ export function FormField({ label, htmlFor, children, className }: { label: stri
 
 export function CheckField({ name, label, defaultChecked }: { name: string; label: string; defaultChecked?: boolean }) {
   return (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="flex min-h-10 items-center gap-2 text-sm">
       <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 accent-primary" />
       {label}
     </label>

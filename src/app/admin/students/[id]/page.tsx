@@ -128,7 +128,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   </div>
                   {Object.keys(note.skills).length ? (
                     <section className="flex flex-col gap-2">
-                      <h3 className="text-xs font-medium text-muted-foreground">Skills practised</h3>
+                      <h3 className="text-base font-semibold tracking-tight">Skills practised</h3>
                       <ul className="flex flex-col gap-2">
                         {Object.entries(note.skills)
                           .sort((x, y) => x[1] - y[1])
@@ -146,7 +146,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   ) : null}
                   {note.remarks ? (
                     <section className="flex flex-col gap-2">
-                      <h3 className="text-xs font-medium text-muted-foreground">Instructor&rsquo;s remarks</h3>
+                      <h3 className="text-base font-semibold tracking-tight">Instructor&rsquo;s remarks</h3>
                       <p className="rounded-xl border-l-2 border-primary bg-muted/40 px-3 py-2">{note.remarks}</p>
                     </section>
                   ) : null}
@@ -179,7 +179,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
               : first(sp.ok) ?? (first(sp.saved) ? "Saved." : null)}
         </Notice>
 
-        <section className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
+        <section className="flex flex-col gap-6 rounded-2xl p-4 sm:p-6 ring-1 ring-foreground/10">
           <ProfileInline
             student={{
               id: student.id,
@@ -198,10 +198,10 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             joined={formatDate(student.createdAt)}
           />
 
-          <div className="flex flex-col divide-y border-t text-sm [&>div]:py-2">
+          <div className="flex flex-col divide-y border-t text-sm [&>div]:py-4">
             <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Enrolment</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-base font-semibold tracking-tight">Enrolment</span>
                 <Modal title="Enrol in another course" trigger={<PlusIcon />} triggerSize="icon-xs" triggerLabel="Enrol in another course">
                   <ActionForm action={enrolInCourse} submitLabel="Enrol and invoice" resetOnSuccess>
                     <input type="hidden" name="studentId" value={student.id} />
@@ -294,9 +294,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-xs font-medium text-muted-foreground">Documents</span>
+                <span className="mr-1 text-base font-semibold tracking-tight">Documents</span>
                 {REQUIRED_DOCS.map((t) => {
                   const doc = latestOfType(t);
                   return doc ? (
@@ -352,7 +352,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                 {d.documents.length ? (
                   <ul className="flex flex-col divide-y border-t text-sm">
                     {d.documents.map((doc) => (
-                      <li key={doc.id} className="flex items-center justify-between gap-2 py-2">
+                      <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                         <span className="min-w-0">
                           <span className="font-medium">{DOC_LABELS[doc.type] ?? doc.type}</span>{" "}
                           <a href={`/admin/students/${student.id}/documents/${doc.id}`} target="_blank" rel="noreferrer" className="truncate text-muted-foreground underline underline-offset-4">
@@ -375,10 +375,10 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-xs font-medium text-muted-foreground">Practice test</span>
+                <span className="mr-1 text-base font-semibold tracking-tight">Practice test</span>
                 {pendingTests.length ? (
                   pendingTests.map((t) => (
-                    <form key={t.id} action={cancelPracticeTest} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
+                    <form key={t.id} action={cancelPracticeTest} className="flex flex-wrap items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
                       <input type="hidden" name="bookingId" value={t.id} />
                       <input type="hidden" name="studentId" value={student.id} />
                       {formatDate(t.scheduledFor)}, {formatTime(t.scheduledFor)}
@@ -404,7 +404,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="mr-1 text-xs font-medium text-muted-foreground">Payments</span>
+                <span className="mr-1 text-base font-semibold tracking-tight">Payments</span>
                 {d.balanceInr > 0 ? (
                   <span className="font-semibold text-destructive tabular-nums">{formatInr(d.balanceInr)} pending</span>
                 ) : (
@@ -419,7 +419,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   {d.invoices.length ? (
                     <ul className="flex flex-col divide-y text-sm">
                       {d.invoices.map((inv) => (
-                        <li key={inv.id} className="flex items-center justify-between gap-2 py-2">
+                        <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                           <Link href={`/admin/students/${student.id}/invoices/${inv.id}`} className="font-medium underline underline-offset-4">
                             {inv.number}
                           </Link>
@@ -473,8 +473,8 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
         </section>
 
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[17px] font-semibold tracking-tight">
               Lessons <span className="font-normal text-muted-foreground">· {upcoming.length} upcoming</span>
             </h2>
             {ordered.length > LESSON_ROWS ? (

@@ -82,7 +82,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photoUrl} alt={student.name} className="size-full object-cover" />
         ) : (
-          <span className="flex size-full items-center justify-center bg-muted text-3xl font-semibold text-muted-foreground">{initials(student.name)}</span>
+          <span className="flex size-full items-center justify-center bg-secondary text-3xl font-semibold text-primary">{initials(student.name)}</span>
         )}
         <span
           className={cn(
@@ -98,7 +98,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-md min-w-0 flex-1">
             {editing ? (
               <input name="name" aria-label="Name" defaultValue={student.name} required className={cn(field, "h-10 text-2xl font-semibold")} />
@@ -106,7 +106,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
               <h2 className={cn(box, "h-10 border-transparent text-2xl font-semibold")}>{student.name}</h2>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {result.error ? <span className="text-xs text-destructive">{result.error}</span> : null}
             {photoMsg.error ? <span className="text-xs text-destructive">{photoMsg.error}</span> : null}
             {!editing && result.ok ? <span className="text-xs text-emerald-700 dark:text-emerald-400">Saved</span> : null}
@@ -129,7 +129,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,2fr)]">
             <Item label="Date of birth">
               {editing ? <input name="dateOfBirth" type="date" defaultValue={student.dateOfBirth ?? ""} className={field} /> : <V>{fmtDob(student.dateOfBirth)}</V>}
             </Item>
@@ -159,7 +159,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
             </Item>
           </div>
 
-          <div className="flex h-6 flex-wrap items-center gap-x-6 gap-y-1 px-2 text-xs text-muted-foreground">
+          <div className="flex min-h-6 flex-wrap items-center gap-x-6 gap-y-1 px-2 text-xs text-muted-foreground">
             <span>Joined {joined}</span>
             {editing ? (
               <label className="flex items-center gap-1.5 text-foreground">

@@ -1,3 +1,4 @@
+import { CarFront, Gauge, Wallet, Wrench } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/shell/admin-shell";
@@ -8,7 +9,7 @@ import { addFine, logFuel, logService, reportBreakdownAction, resolveBreakdown, 
 import { PAPER_FIELDS } from "@/features/admin/fleet/papers";
 import { getVehicleDetail } from "@/features/admin/fleet/queries";
 import { F, first, Notice } from "@/features/admin/fleet/ui";
-import { Empty, Section, Select, StatCard, Table, Textarea } from "@/features/admin/ui";
+import { Empty, Summary, Section, Select, StatCard, Table, Textarea } from "@/features/admin/ui";
 import { formatDateTime, formatInr, formatYmd } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
 import { ymd } from "@/server/scheduling/rules";
@@ -37,7 +38,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
         </Link>
       }
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5">
         <Notice error={first(sp.error)}>
           {moved != null
             ? `Breakdown reported. ${moved} lesson(s) moved to another car${Number(unresolved) > 0 ? `, ${unresolved} could not be placed (admins notified; fix them on the schedule)` : ""}.`
@@ -50,15 +51,15 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
                 : null}
         </Notice>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard label="Status" value={<Badge variant={v.status === "breakdown" ? "destructive" : "secondary"}>{v.status.replace("_", " ")}</Badge>} hint={`${v.type === "car" ? "Car" : "Two-wheeler"}${v.dualControl ? " · dual control" : ""}`} />
-          <StatCard label="Odometer" value={`${v.odometerKm.toLocaleString("en-IN")} km`} />
-          <StatCard label="Cost per km" value={d.costPerKm == null ? "—" : formatInr(Math.round(d.costPerKm * 100) / 100)} hint={d.costPerKm == null ? "Needs two odometer readings" : "Fuel + service over logged km"} />
-          <StatCard label="Open breakdowns" value={open.length} />
-        </div>
+        <Summary>
+          <StatCard icon={CarFront} label="Status" value={<Badge variant={v.status === "breakdown" ? "destructive" : "secondary"}>{v.status.replace("_", " ")}</Badge>} hint={`${v.type === "car" ? "Car" : "Two-wheeler"}${v.dualControl ? " · dual control" : ""}`} />
+          <StatCard icon={Gauge} label="Odometer" value={`${v.odometerKm.toLocaleString("en-IN")} km`} />
+          <StatCard icon={Wallet} label="Cost per km" value={d.costPerKm == null ? "—" : formatInr(Math.round(d.costPerKm * 100) / 100)} hint={d.costPerKm == null ? "Needs two odometer readings" : "Fuel + service over logged km"} />
+          <StatCard icon={Wrench} label="Open breakdowns" value={open.length} />
+        </Summary>
 
         <Section title="Details and papers">
-          <form action={updateVehicle} className="flex flex-wrap items-end gap-3 rounded-2xl p-4 ring-1 ring-foreground/10">
+          <form action={updateVehicle} className="grid items-end gap-4 rounded-2xl p-5 sm:grid-cols-2 ring-1 ring-foreground/10">
             <input type="hidden" name="id" value={v.id} />
             <F label="Name">
               <Input name="name" defaultValue={v.name} required />
@@ -96,7 +97,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
           </form>
         </Section>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-5 xl:grid-cols-2">
           <Section title="Report breakdown">
             <form action={reportBreakdownAction} className="flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-foreground/10">
               <input type="hidden" name="vehicleId" value={v.id} />
@@ -126,7 +127,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
                         Resolved {formatDateTime(b.resolvedAt)} · repair {formatInr(b.repairCostInr ?? 0)}
                       </span>
                     ) : (
-                      <form action={resolveBreakdown} className="flex items-end gap-2">
+                      <form action={resolveBreakdown} className="flex flex-wrap items-end gap-2">
                         <input type="hidden" name="breakdownId" value={b.id} />
                         <input type="hidden" name="vehicleId" value={v.id} />
                         <F label="Repair cost (INR)">
@@ -144,7 +145,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
           </Section>
 
           <Section title="Log service">
-            <form action={logService} className="flex flex-wrap items-end gap-3 rounded-2xl p-4 ring-1 ring-foreground/10">
+            <form action={logService} className="grid items-end gap-4 rounded-2xl p-5 sm:grid-cols-2 ring-1 ring-foreground/10">
               <input type="hidden" name="vehicleId" value={v.id} />
               <F label="Date">
                 <Input name="servicedOn" type="date" defaultValue={today} required />
@@ -158,7 +159,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
               <F label="Next service due">
                 <Input name="nextServiceDueOn" type="date" />
               </F>
-              <F label="Notes" className="w-full">
+              <F label="Notes" className="col-span-full">
                 <Input name="notes" />
               </F>
               <Button type="submit">Log service</Button>
@@ -180,7 +181,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
           </Section>
 
           <Section title="Log fuel">
-            <form action={logFuel} className="flex flex-wrap items-end gap-3 rounded-2xl p-4 ring-1 ring-foreground/10">
+            <form action={logFuel} className="grid items-end gap-4 rounded-2xl p-5 sm:grid-cols-2 ring-1 ring-foreground/10">
               <input type="hidden" name="vehicleId" value={v.id} />
               <F label="Date">
                 <Input name="filledOn" type="date" defaultValue={today} required />
@@ -214,7 +215,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
         </div>
 
         <Section title="Fines">
-          <form action={addFine} className="flex flex-wrap items-end gap-3 rounded-2xl p-4 ring-1 ring-foreground/10">
+          <form action={addFine} className="grid items-end gap-4 rounded-2xl p-5 sm:grid-cols-2 ring-1 ring-foreground/10">
             <input type="hidden" name="vehicleId" value={v.id} />
             <input type="hidden" name="returnTo" value={back} />
             <F label="Date and time">

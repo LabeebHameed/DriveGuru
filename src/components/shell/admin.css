@@ -1,0 +1,77 @@
+.admin-summary > :nth-child(4n+1) .metric-icon { background: #cbfbf1; color: #115e59 }
+.admin-summary > :nth-child(4n+2) .metric-icon { background: #e0e7ff; color: #3730a3 }
+.admin-summary > :nth-child(4n+3) .metric-icon { background: #ffedd5; color: #7c2d12 }
+.admin-summary > :nth-child(4n) .metric-icon { background: #dff2fe; color: #075985 }
+
+.admin-workspace {
+  --radius: .65rem;
+  --destructive: #bc3030;
+  accent-color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+.admin-workspace :is(header, main) .group\/button {
+  border-radius: .65rem;
+  min-height: 2.25rem;
+}
+.admin-workspace header .group\/button {
+  min-height: 2.5rem;
+  font-size: .875rem;
+  padding-inline: .875rem;
+}
+.admin-workspace :is(a, button, summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.admin-workspace :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select,textarea) {
+  min-height: 2.5rem;
+  max-width: 100%;
+  border-radius: .6rem;
+  background-color: var(--card);
+  color: var(--foreground);
+}
+.admin-workspace :is(form,section,li,dl,div).ring-1.rounded-2xl {
+  background-color: var(--card);
+
+}
+.admin-workspace .directory td { padding-block: 1rem }
+.admin-workspace .directory td:first-child { min-width: 12rem }
+.admin-workspace .directory td:first-child > div { overflow-wrap: anywhere }
+.admin-workspace .directory th { vertical-align: middle; text-wrap: balance }
+.admin-workspace .directory tr:focus-within { outline: 2px solid var(--ring); outline-offset: -2px }
+
+@media (max-width: 639px) {
+  .admin-summary[data-columns="3"] > * {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 .5rem;
+    align-items: center;
+  }
+  .admin-summary[data-columns="3"] strong { grid-column: 2; grid-row: 1 / 3; margin: 0; font-size: 1.25rem }
+  .admin-summary[data-columns="3"] > * > span:nth-child(3) { padding-left: 2.25rem }
+  .admin-workspace :is(form, section, fieldset, label) { min-width: 0 }
+  .admin-workspace :is(input, select, textarea) { font-size: 1rem }
+  .admin-workspace :is(header,main) .group\/button { min-height: 2.5rem }
+  .admin-workspace .directory, .admin-workspace .directory tbody { display: block }
+  .admin-workspace .directory thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
+  .admin-workspace .directory tr {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: .75rem;
+    padding: 1rem;
+  }
+  .admin-workspace .directory td {
+    display: block;
+    padding: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .admin-workspace .directory td:first-child { grid-column: 1 / -1; min-width: 0 }
+  .admin-workspace .directory td:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted-foreground);
+    font-size: .75rem;
+    margin-bottom: .125rem;
+  }
+  .admin-workspace .directory td[data-label="Papers & compliance"] { grid-column: 1 / -1 }
+}

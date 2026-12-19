@@ -10,6 +10,7 @@ export default async function NewInstructorPage() {
   return (
     <AdminShell title="Add instructor">
       <section className="rounded-2xl p-5 ring-1 ring-foreground/10">
+        <h2 className="mb-5 text-xl font-semibold tracking-tight">Instructor details</h2>
         <InstructorProfile />
       </section>
     </AdminShell>

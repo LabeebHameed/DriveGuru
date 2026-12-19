@@ -41,7 +41,7 @@ export async function getDashboard(now = new Date()) {
   const [todayLessons, nextLessons, collectedToday, collectedMonth, invoiceRows, newLeads, followUps, fleet, openBreakdowns, licenceBoard, onLeave] = await Promise.all([
     db.select({ status: lessons.status, n: count() }).from(lessons).where(and(gte(lessons.startsAt, today.start), lt(lessons.startsAt, today.end))).groupBy(lessons.status),
     db
-      .select({ id: lessons.id, startsAt: lessons.startsAt, kind: lessons.kind, learnerName: learner.name, leadName: leads.name, instructorName: instructor.name })
+      .select({ id: lessons.id, vehicleId: lessons.vehicleId, durationMinutes: lessons.durationMinutes, startsAt: lessons.startsAt, kind: lessons.kind, learnerName: learner.name, leadName: leads.name, instructorName: instructor.name })
       .from(lessons)
       .innerJoin(instructor, eq(lessons.instructorId, instructor.id))
       .leftJoin(enrollments, eq(lessons.enrollmentId, enrollments.id))
@@ -54,7 +54,7 @@ export async function getDashboard(now = new Date()) {
     db.select({ v: sum(payments.amountInr) }).from(payments).where(and(gte(payments.paidAt, month.start), lt(payments.paidAt, month.end))),
     listInvoices(),
     db.select({ n: count() }).from(leads).where(eq(leads.status, "new")),
-    db.select({ id: leads.id, name: leads.name, followUpOn: leads.followUpOn }).from(leads).where(and(lte(leads.followUpOn, todayYmd), notInArray(leads.status, ["converted", "lost"]))).orderBy(asc(leads.followUpOn)).limit(6),
+    db.select({ id: leads.id, name: leads.name, followUpOn: leads.followUpOn }).from(leads).where(and(lte(leads.followUpOn, todayYmd), notInArray(leads.status, ["converted", "lost"]))).orderBy(asc(leads.followUpOn)),
     db.select().from(vehicles).where(ne(vehicles.status, "retired")),
     db.select({ id: breakdowns.id, description: breakdowns.description, vehicle: vehicles.name }).from(breakdowns).innerJoin(vehicles, eq(breakdowns.vehicleId, vehicles.id)).where(isNull(breakdowns.resolvedAt)),
     getLicenceBoard(),
@@ -92,7 +92,7 @@ export async function getDashboard(now = new Date()) {
   const statusCounts = Object.fromEntries(todayLessons.map((r) => [r.status, r.n])) as Partial<Record<"scheduled" | "completed" | "cancelled" | "no_show", number>>;
   return {
     lessonsToday: { total: todayLessons.reduce((s, r) => s + r.n, 0), byStatus: statusCounts },
-    nextLessons: nextLessons.map((l) => ({ id: l.id, startsAt: l.startsAt, kind: l.kind, who: l.learnerName ?? l.leadName ?? "Trial", instructor: l.instructorName })),
+    nextLessons: nextLessons.map((l) => ({ id: l.id, vehicleId: l.vehicleId, durationMinutes: l.durationMinutes, startsAt: l.startsAt, kind: l.kind, who: l.learnerName ?? l.leadName ?? "Trial", instructor: l.instructorName })),
     collectedTodayInr: Number(collectedToday[0]?.v ?? 0),
     collectedMonthInr: Number(collectedMonth[0]?.v ?? 0),
     outstandingInr: invoiceTotals(invoiceRows).outstandingInr,

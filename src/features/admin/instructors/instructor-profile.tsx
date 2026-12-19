@@ -107,7 +107,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
           // eslint-disable-next-line @next/next/no-img-element
           <img src={shown} alt={name} className="size-full object-cover" />
         ) : (
-          <span className="flex size-full items-center justify-center bg-muted text-3xl font-semibold text-muted-foreground">{name.trim() ? initials(name) : "?"}</span>
+          <span className="flex size-full items-center justify-center bg-secondary text-3xl font-semibold text-primary">{name.trim() ? initials(name) : "?"}</span>
         )}
         <span
           className={cn(
@@ -123,7 +123,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
       <input ref={fileRef} type="file" name={creating ? "photo" : undefined} accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           {creating ? (
             <Item label="Name" className="max-w-md flex-1">
               <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className={field} />
@@ -137,7 +137,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
               )}
             </div>
           )}
-          <div className={cn("flex shrink-0 items-center gap-2", creating && "pt-4")}>
+          <div className={cn("flex flex-wrap items-center gap-2", creating && "pt-4")}>
             {result.error ? <span className="max-w-xs text-xs text-destructive">{result.error}</span> : null}
             {photoMsg.error ? <span className="text-xs text-destructive">{photoMsg.error}</span> : null}
             {!editing && result.ok ? <span className="text-xs text-emerald-700 dark:text-emerald-400">Saved</span> : null}
@@ -169,7 +169,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,2fr)]">
             <Item label="Date of birth">
               {editing ? <input name="dateOfBirth" type="date" defaultValue={v?.dateOfBirth ?? ""} className={field} /> : <V>{fmtDob(v!.dateOfBirth)}</V>}
             </Item>
@@ -193,7 +193,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
 
           <Item label="Address">{editing ? <input name="address" defaultValue={v?.address ?? ""} className={field} /> : <V>{v!.address}</V>}</Item>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Item label="Shift">
               {editing ? (
                 <select name="shift" defaultValue={v?.shift ?? "both"} className={field}>
@@ -222,7 +222,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
             </Item>
           </div>
 
-          <div className="flex h-6 flex-wrap items-center gap-x-6 gap-y-1 px-2 text-xs text-muted-foreground">
+          <div className="flex min-h-6 flex-wrap items-center gap-x-6 gap-y-1 px-2 text-xs text-muted-foreground">
             {joined ? <span>Joined {joined}</span> : <span>Signs in with their email and the default password.</span>}
             {editing ? (
               <label className="flex items-center gap-1.5 text-foreground">

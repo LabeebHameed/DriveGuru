@@ -12,8 +12,8 @@ type Option = { id: string; label: string }
 export function BookForm({ enrollments, instructors, vehicles, date }: { enrollments: Option[]; instructors: Option[]; vehicles: Option[]; date: string }) {
   const [state, formAction, pending] = useActionState(bookLessonAction, {})
   return (
-    <form action={formAction} className="grid gap-3 rounded-2xl p-4 ring-1 ring-foreground/10 md:grid-cols-6">
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground md:col-span-2">
+    <form action={formAction} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-ink-2 sm:col-span-2">
         Learner
         <Select name="enrollmentId" required defaultValue="">
           <option value="" disabled>
@@ -26,15 +26,15 @@ export function BookForm({ enrollments, instructors, vehicles, date }: { enrollm
           ))}
         </Select>
       </label>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-ink-2">
         Date
         <Input type="date" name="date" required defaultValue={date} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-ink-2">
         Time
         <Input type="time" name="time" required step={900} min="06:00" max="19:45" defaultValue="07:00" />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-ink-2">
         Instructor
         <Select name="instructorId" defaultValue="">
           <option value="">Learner&apos;s own</option>
@@ -45,7 +45,7 @@ export function BookForm({ enrollments, instructors, vehicles, date }: { enrollm
           ))}
         </Select>
       </label>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-ink-2">
         Vehicle
         <Select name="vehicleId" defaultValue="">
           <option value="">Learner&apos;s own</option>
@@ -56,7 +56,7 @@ export function BookForm({ enrollments, instructors, vehicles, date }: { enrollm
           ))}
         </Select>
       </label>
-      <div className="flex flex-wrap items-center gap-3 md:col-span-6">
+      <div className="flex flex-wrap items-center gap-3 col-span-full">
         <Button type="submit" disabled={pending}>
           {pending ? "Booking…" : "Book lesson"}
         </Button>

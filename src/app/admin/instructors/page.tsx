@@ -1,3 +1,4 @@
+import { Users, CalendarOff, Clock3, Plus } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { LeaveList } from "@/features/admin/instructors/leave-list";
 import { listInstructors, upcomingLeave } from "@/features/admin/instructors/queries";
 import { matchesSearch, pick } from "@/features/admin/list";
 import { listPayouts } from "@/features/admin/payroll/queries";
-import { Empty, FilterChips, ROW, RowLink, SearchForm, Section, StatCard, Table, Toolbar } from "@/features/admin/ui";
+import { Empty, Summary, FilterChips, ROW, RowLink, SearchForm, Section, StatCard, Table, Toolbar } from "@/features/admin/ui";
 import { Modal } from "@/features/admin/ui/modal";
 import { formatInr } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
@@ -43,28 +44,19 @@ export default async function InstructorsPage({ searchParams }: { searchParams: 
   };
 
   return (
-    <AdminShell title="Instructors">
-      <div className="flex flex-col gap-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard label="Instructors" value={active.length} hint={`active of ${all.length}`} />
-          <StatCard label="On leave today" value={onLeaveToday.length} hint={onLeaveToday.length ? onLeaveToday.map((l) => l.instructorName).join(", ") : "Everyone is in"} />
-          <StatCard
-            label="Hours taught this month"
-            value={hoursThisMonth}
-            hint={awaiting.length ? `${formatInr(awaitingInr)} payroll awaiting payment` : "No payroll awaiting payment"}
-          />
-        </div>
+    <AdminShell title="Instructors" actions={
+        <Link href="/admin/instructors/new" className={buttonVariants()}>
+          <Plus/> Add instructor
+        </Link>
+      }>
+      <div className="flex flex-col gap-5">
+        <Summary columns={3}>
+          <StatCard icon={Users} label="Active instructors" value={active.length} hint={`${all.length} instructors in total`} />
+          <StatCard icon={CalendarOff} label="On leave today" value={onLeaveToday.length} hint={onLeaveToday.length ? onLeaveToday.map((l) => l.instructorName).join(", ") : "Everyone is in"} />
+          <StatCard icon={Clock3} label="Hours taught this month" value={hoursThisMonth} hint={awaiting.length ? `${formatInr(awaitingInr)} payroll awaiting payment` : "No payroll awaiting payment"} />
+        </Summary>
 
-        <Toolbar
-          actions={
-            <>
-              <SearchForm q={q} placeholder="Search" keep={{ status: view === "active" ? undefined : view }} />
-              <Link href="/admin/instructors/new" className={buttonVariants()}>
-                Add instructor
-              </Link>
-            </>
-          }
-        >
+        <Toolbar actions={<SearchForm q={q} placeholder="Search instructors" keep={{ status: view === "active" ? undefined : view }} />}>
           <FilterChips
             options={[
               { value: "active", label: "Active" },
@@ -78,7 +70,7 @@ export default async function InstructorsPage({ searchParams }: { searchParams: 
         </Toolbar>
 
         {rows.length ? (
-          <Table>
+          <Table className="directory">
             <thead>
               <tr>
                 <th>Name</th>
@@ -94,16 +86,16 @@ export default async function InstructorsPage({ searchParams }: { searchParams: 
             <tbody>
               {rows.map(({ instructor: i, lessonsThisWeek, hoursThisMonth: hours }) => (
                 <tr key={i.id} className={ROW}>
-                  <td>
+                  <td data-label="Name">
                     <RowLink href={`/admin/instructors/${i.id}`}>{i.name}</RowLink>
                   </td>
-                  <td>{i.phone ?? "—"}</td>
-                  <td className="capitalize">{i.gender ?? "—"}</td>
-                  <td>{i.shift ? SHIFT_LABELS[i.shift] : "—"}</td>
-                  <td className="text-right tabular-nums">{i.hourlyRateInr != null ? formatInr(i.hourlyRateInr) : "—"}</td>
-                  <td className="text-right tabular-nums">{lessonsThisWeek}</td>
-                  <td className="text-right tabular-nums">{hours}</td>
-                  <td>{i.active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline">Inactive</Badge>}</td>
+                  <td data-label="Phone">{i.phone ?? "—"}</td>
+                  <td data-label="Gender" className="capitalize">{i.gender ?? "—"}</td>
+                  <td data-label="Shift">{i.shift ? SHIFT_LABELS[i.shift] : "—"}</td>
+                  <td data-label="Hourly rate" className="text-right tabular-nums">{i.hourlyRateInr != null ? formatInr(i.hourlyRateInr) : "—"}</td>
+                  <td data-label="Lessons this week" className="text-right tabular-nums">{lessonsThisWeek}</td>
+                  <td data-label="Hours this month" className="text-right tabular-nums">{hours}</td>
+                  <td data-label="Status">{i.active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline">Inactive</Badge>}</td>
                 </tr>
               ))}
             </tbody>

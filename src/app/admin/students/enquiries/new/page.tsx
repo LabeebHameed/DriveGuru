@@ -11,7 +11,9 @@ export default async function NewEnquiryPage() {
   const options = await getFormOptions();
   return (
     <AdminShell title="New enquiry">
-      <LeadForm courses={options.courses} />
+      <section className="rounded-2xl border bg-card p-5">
+        <LeadForm courses={options.courses} />
+      </section>
     </AdminShell>
   );
 }

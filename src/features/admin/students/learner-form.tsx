@@ -152,9 +152,9 @@ export function LearnerForm({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={photoUrl} alt="" className="size-full object-cover" />
           ) : (
-            <span className="flex size-full items-center justify-center bg-muted text-3xl font-semibold text-muted-foreground">{name.trim() ? initials(name) : "?"}</span>
+            <span className="flex size-full items-center justify-center bg-secondary text-3xl font-semibold text-primary">{name.trim() ? initials(name) : "?"}</span>
           )}
-          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 text-xs text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100">
             <CameraIcon className="size-5" />
             {photoUrl ? "Change photo" : "Add photo"}
           </span>
@@ -173,23 +173,15 @@ export function LearnerForm({
         />
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <Item label="Name" className="max-w-md flex-1">
               <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className={field} />
             </Item>
-            <div className="flex shrink-0 items-center gap-2 pt-4">
-              {result.error ? <span className="max-w-xs text-xs text-destructive">{result.error}</span> : null}
-              <Link href={cancelHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                Cancel
-              </Link>
-              <Button type="submit" size="sm" disabled={saving}>
-                {saving ? "Enrolling…" : "Enrol student"}
-              </Button>
-            </div>
+
           </div>
 
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,2fr)]">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,2fr)]">
               <Item label="Date of birth">
                 <input name="dateOfBirth" type="date" className={field} />
               </Item>
@@ -229,7 +221,7 @@ export function LearnerForm({
       {/* Rows: same order as the student page */}
       <div className="flex flex-col divide-y border-t text-sm">
         <CardRow label="Enrolment">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Item label="Course">
               <select name="courseId" value={courseId} onChange={(e) => setCourseId(e.target.value)} required className={field}>
                 {courses.map((c) => (
@@ -268,7 +260,7 @@ export function LearnerForm({
             <Item label="Preferred time">
               <input name="preferredTime" type="time" defaultValue={prefill.preferredTime ?? ""} className={field} />
             </Item>
-            <Item label="Pickup address" className="col-span-2 lg:col-span-3">
+            <Item label="Pickup address" className="sm:col-span-2 lg:col-span-3">
               <input name="pickupAddress" defaultValue={prefill.pickupAddress ?? ""} placeholder="Leave empty if no home pick-up" className={field} />
             </Item>
             <label className="flex items-end gap-2 pb-1.5 text-sm">
@@ -299,7 +291,7 @@ export function LearnerForm({
             </label>
           }
         >
-          <fieldset disabled={!hasLL} className={cn("grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4", !hasLL && "opacity-50")}>
+          <fieldset disabled={!hasLL} className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-4", !hasLL && "opacity-50")}>
             <Item label="LL number">
               <input name="llNumber" className={cn(field, "disabled:cursor-not-allowed")} />
             </Item>
@@ -332,7 +324,7 @@ export function LearnerForm({
 
             <div className="flex flex-col gap-3 rounded-xl border p-4 text-sm">
               <div className="text-xs font-medium text-muted-foreground">Collect now</div>
-              <label className="flex items-center justify-between gap-3">
+              <label className="flex flex-wrap items-center justify-between gap-3">
                 <span>Amount (₹)</span>
                 <input
                   name="initialAmount"
@@ -346,7 +338,7 @@ export function LearnerForm({
                   className="h-8 w-36 border-b border-transparent bg-transparent text-right text-base font-semibold tabular-nums outline-none [appearance:textfield] hover:border-input focus:border-ring [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </label>
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>Payment method</span>
                 <input type="hidden" name="method" value={method} />
                 <div className="inline-flex w-fit rounded-lg border p-0.5">
@@ -356,7 +348,7 @@ export function LearnerForm({
                       type="button"
                       onClick={() => setMethod(m)}
                       disabled={paying === 0}
-                      className={cn("h-7 rounded-md px-3 text-xs disabled:opacity-50", method === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                      className={cn("h-9 rounded-md px-3 text-xs disabled:opacity-50", method === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
                     >
                       {m === "upi" ? "UPI" : m[0]!.toUpperCase() + m.slice(1)}
                     </button>
@@ -373,6 +365,15 @@ export function LearnerForm({
           </div>
         </CardRow>
       </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+              {result.error ? <span role="alert" className="mr-auto text-sm text-destructive">{result.error}</span> : null}
+              <Link href={cancelHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                Cancel
+              </Link>
+              <Button type="submit" size="default" disabled={saving}>
+                {saving ? "Enrolling…" : "Enrol student"}
+              </Button>
+            </div>
     </form>
   );
 }

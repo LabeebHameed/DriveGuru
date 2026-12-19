@@ -1,4 +1,6 @@
+import { GraduationCap, Wallet, IdCard } from "lucide-react";
 import Link from "next/link";
+import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { SOURCE_LABELS, STATUS_LABELS, VEHICLE_LABELS, isOpen } from "@/features/admin/enquiries/logic";
@@ -8,7 +10,7 @@ import { getLicenceBoard } from "@/features/admin/licence/queries";
 import { matchesSearch, pick } from "@/features/admin/list";
 import { STAGE_LABELS, STUDENT_VIEW_LABELS, inStudentView, parseStudentView, type StudentView } from "@/features/admin/students/logic";
 import { listStudents } from "@/features/admin/students/queries";
-import { AddMenu, Empty, FilterChips, ROW, RowLink, SearchForm, StatCard, Table, Toolbar } from "@/features/admin/ui";
+import { AddMenu, Summary, Empty, FilterChips, ROW, RowLink, SearchForm, StatCard, Table, Toolbar } from "@/features/admin/ui";
 import { formatInr, formatYmd } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
 import { ymd } from "@/server/scheduling/rules";
@@ -42,46 +44,35 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const hrefFor = (v: string) => `/admin/students?status=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
 
   return (
-    <AdminShell title="Students">
-      <div className="flex flex-col gap-6">
+    <AdminShell title="Students" actions={
+        <AddMenu
+          label="Add student"
+          items={[
+            { href: "/admin/students/enquiries/new", label: "New enquiry", hint: "Someone who called or walked in" },
+            { href: "/admin/students/new", label: "Enrol student directly", hint: "Skip the enquiry and enrol now" },
+          ]}
+        />
+      }>
+      <div className="flex flex-col gap-5">
         <Notice error={first(sp.error)} />
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard label="Active learners" value={activeCount} hint={`${openLeads} enquiries`} />
-          <Link href="/admin/students?status=dues" className="rounded-2xl focus-visible:ring-2 focus-visible:ring-ring">
-            <StatCard label="Outstanding dues" value={formatInr(owedInr)} hint={`${owing.length} learners`} className="h-full hover:bg-muted/40" />
-          </Link>
-          <StatCard
-            label="Licences expiring in 30 days"
-            value={expiring}
-            hint={`${testsSoon} tests this week`}
-          />
-        </div>
+        <Summary columns={3}>
+          <StatCard icon={GraduationCap} label="Active learners" value={activeCount} hint={<> {openLeads} enquiries</>} />
+          <StatCard icon={Wallet} label="Outstanding dues" value={formatInr(owedInr)} hint={<> {owing.length} learners</>} href="/admin/students?status=dues" />
+          <StatCard icon={IdCard} label="Licences expiring (30d)" value={expiring} hint={<> {testsSoon} tests this week</>} />
+        </Summary>
 
-        <Toolbar
-          actions={
-            <>
-              <SearchForm q={q} placeholder="Search" keep={{ status: view === "active" ? undefined : view }} />
-              <AddMenu
-                label="Add"
-                items={[
-                  { href: "/admin/students/enquiries/new", label: "New enquiry", hint: "Someone who called or walked in" },
-                  { href: "/admin/students/new", label: "Enrol student directly", hint: "Skip the enquiry and enrol now" },
-                ]}
-              />
-            </>
-          }
-        >
+        <Toolbar actions={<SearchForm q={q} placeholder={view === "enquiries" ? "Search enquiries" : "Search students"} keep={{ status: view === "active" ? undefined : view }} />}>
           <FilterChips options={CHIP_ORDER.map((v) => ({ value: v, label: STUDENT_VIEW_LABELS[v] }))} active={view} hrefFor={hrefFor} />
         </Toolbar>
 
         {view === "enquiries" ? (
           <>
             {due.length ? (
-              <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3">
-                <div className="text-sm font-medium">Follow-ups due ({due.length})</div>
+              <div className="flex max-h-72 flex-col gap-3 overflow-auto rounded-2xl border bg-card p-5">
+                <div className="text-[17px] font-semibold tracking-tight">Follow-ups due ({due.length})</div>
                 {due.map(({ lead, bucket }) => (
-                  <div key={lead.id} className="flex items-center justify-between gap-3 text-sm">
+                  <div key={lead.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <Link href={`/admin/students/enquiries/${lead.id}`} className="font-medium underline-offset-4 hover:underline">
                       {lead.name} <span className="font-normal text-muted-foreground">{lead.phone}</span>
                     </Link>
@@ -94,7 +85,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
               </div>
             ) : null}
             {leadRows.length ? (
-              <Table>
+              <Table className="directory">
                 <thead>
                   <tr>
                     <th>Name</th>
@@ -108,16 +99,16 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                 <tbody>
                   {leadRows.map(({ lead, courseName }) => (
                     <tr key={lead.id} className={ROW}>
-                      <td>
+                      <td data-label="Name">
                         <RowLink href={`/admin/students/enquiries/${lead.id}`}>{lead.name}</RowLink>
                       </td>
-                      <td>{lead.phone}</td>
-                      <td>{SOURCE_LABELS[lead.source]}</td>
-                      <td>{courseName ?? (lead.vehicleType ? VEHICLE_LABELS[lead.vehicleType] : "—")}</td>
-                      <td>
+                      <td data-label="Phone">{lead.phone}</td>
+                      <td data-label="Source">{SOURCE_LABELS[lead.source]}</td>
+                      <td data-label="Interest">{courseName ?? (lead.vehicleType ? VEHICLE_LABELS[lead.vehicleType] : "—")}</td>
+                      <td data-label="Status">
                         <Badge variant={lead.status === "lost" ? "outline" : "secondary"}>{STATUS_LABELS[lead.status]}</Badge>
                       </td>
-                      <td>{formatYmd(lead.followUpOn)}</td>
+                      <td data-label="Follow up">{formatYmd(lead.followUpOn)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -127,7 +118,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             )}
           </>
         ) : rows.length ? (
-          <Table>
+          <Table className="directory">
             <thead>
               <tr>
                 <th>Student</th>
@@ -141,22 +132,24 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             <tbody>
               {rows.map((r) => (
                 <tr key={r.student.id} className={ROW}>
-                  <td>
+                  <td data-label="Student">
                     <RowLink href={`/admin/students/${r.student.id}`}>{r.student.name}</RowLink>
                     <div className="text-xs text-muted-foreground">{[r.student.phone, r.student.email].filter(Boolean).join(" · ")}</div>
                   </td>
-                  <td>{r.course?.name ?? "—"}</td>
-                  <td className="tabular-nums">{r.progress ? (r.progress.left === null ? `${r.progress.done} done` : `${r.progress.done} / ${r.progress.left} left`) : "—"}</td>
-                  <td>{r.licenceStage ? <Badge variant="secondary">{STAGE_LABELS[r.licenceStage]}</Badge> : "—"}</td>
-                  <td className="text-right tabular-nums">{r.balanceInr > 0 ? <span className="text-destructive">{formatInr(r.balanceInr)}</span> : formatInr(0)}</td>
-                  <td>
+                  <td data-label="Course">{r.course?.name ?? "—"}</td>
+                  <td data-label="Lessons done / left" className="tabular-nums">{r.progress ? (r.progress.left === null ? `${r.progress.done} done` : `${r.progress.done} / ${r.progress.left} left`) : "—"}</td>
+                  <td data-label="Licence">{r.licenceStage ? <Badge variant="secondary">{STAGE_LABELS[r.licenceStage]}</Badge> : "—"}</td>
+                  <td data-label="Balance due" className="text-right tabular-nums">{r.balanceInr > 0 ? <span className="text-destructive">{formatInr(r.balanceInr)}</span> : formatInr(0)}</td>
+                  <td data-label="Documents">
                     {r.documents.complete ? (
-                      <span className="text-emerald-600" title="All documents on file">
-                        ✓
+                      <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400" title="All documents on file">
+                        <CheckCircle2Icon className="size-4" />
+                        <span className="sr-only">Complete</span>
                       </span>
                     ) : (
-                      <span className="text-destructive" title={`Missing: ${r.documents.missing.join(", ")}`}>
-                        ✗
+                      <span className="inline-flex items-center gap-1 text-xs text-destructive" title={`Missing: ${r.documents.missing.join(", ")}`}>
+                        <AlertCircleIcon className="size-4" />
+                        <span className="sr-only">Missing: {r.documents.missing.join(", ")}</span>
                       </span>
                     )}
                   </td>

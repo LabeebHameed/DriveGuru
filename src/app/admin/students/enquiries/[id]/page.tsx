@@ -56,9 +56,9 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
         ) : null
       }
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5">
         <Section title="Enquiry" actions={<StatusSelect leadId={lead.id} status={lead.status} action={setLeadStatus} />}>
-          <dl className="grid gap-x-8 gap-y-3 rounded-2xl p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
+          <dl className="grid gap-x-8 gap-y-5 rounded-2xl p-5 wrap-anywhere ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
             {facts.map(([k, v]) => (
               <div key={k}>
                 <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -79,7 +79,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
           {trials.length ? (
             <ul className="flex flex-col gap-2">
               {trials.map(({ lesson, instructorName, vehicleName }) => (
-                <li key={lesson.id} className="flex items-center justify-between rounded-2xl px-4 py-2 text-sm ring-1 ring-foreground/10">
+                <li key={lesson.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2 text-sm ring-1 ring-foreground/10">
                   <span>
                     {formatDate(lesson.startsAt)}, {formatTime(lesson.startsAt)} · {lesson.durationMinutes} min · {instructorName}
                     {vehicleName ? ` · ${vehicleName}` : ""}
@@ -96,7 +96,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
               <h3 className="mb-3 text-sm font-medium">Book a trial lesson</h3>
               <ActionForm action={bookTrial} submitLabel="Book trial" pendingLabel="Checking…">
                 <input type="hidden" name="leadId" value={lead.id} />
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <FormField label="Instructor" htmlFor="trial-instructor">
                     <Select id="trial-instructor" name="instructorId" required defaultValue="">
                       <option value="" disabled>

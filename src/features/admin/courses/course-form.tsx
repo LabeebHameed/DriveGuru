@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CarFront, Bike, ChevronDown } from "lucide-react";
+import { formatInr } from "@/lib/format";
 import type { courses } from "@/db/schema";
 import { Textarea } from "@/features/admin/ui";
 import { ActionForm, CheckField, FormField } from "../students/action-form";
@@ -8,19 +9,28 @@ import { updateCourse } from "./actions";
 
 export function CourseForm({ course }: { course: typeof courses.$inferSelect }) {
   const f = (name: string) => `${name}-${course.id}`;
+  const Icon = course.vehicleType === "car" ? CarFront : Bike;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          {course.name}
+    <details className="group rounded-2xl border bg-card">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 hover:bg-muted/60 sm:p-5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary"><Icon size={20}/></span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-base font-semibold tracking-tight">{course.name}</span>
           <Badge variant="outline">{course.vehicleType === "car" ? "Car" : "Two-wheeler"}</Badge>
           {course.active ? null : <Badge variant="destructive">Inactive</Badge>}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+          <span className="w-full text-[13px] text-muted-foreground">
+            {course.lessonCount == null ? "Pay per lesson" : `${course.lessonCount} lessons`} · {course.lessonMinutes} min each
+          </span>
+        </span>
+        <span className="text-right font-semibold">{formatInr(course.priceInr)}
+          <span className="block text-xs font-normal text-muted-foreground">{course.lessonCount == null ? "per lesson" : "before GST"}</span>
+        </span>
+        <ChevronDown className="size-5 shrink-0 text-muted-foreground group-open:rotate-180"/>
+      </summary>
+      <div className="border-t p-5">
         <ActionForm action={updateCourse} submitLabel="Save course">
           <input type="hidden" name="id" value={course.id} />
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <FormField label="Name" htmlFor={f("name")} className="lg:col-span-2">
               <Input id={f("name")} name="name" defaultValue={course.name} required />
             </FormField>
@@ -53,7 +63,7 @@ export function CourseForm({ course }: { course: typeof courses.$inferSelect }) 
             <CheckField name="active" label="Active" defaultChecked={course.active} />
           </div>
         </ActionForm>
-      </CardContent>
-    </Card>
+      </div>
+    </details>
   );
 }

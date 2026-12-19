@@ -1,0 +1,2 @@
+# DriveGuru
+DriveGuru is a Next.js driving school management app. Admins coordinate lessons, instructors and vehicles, follow up with prospective students and track collections in INR. The dashboard should help them identify upcoming work and urgent exceptions quickly on phones and desktop. Preserve student and fleet records, distinguish sample locations from actual assignments, and use text as well as colour for status. The supplied psychology cheat sheet informs hierarchy, grouping, accessible targets and progressive disclosure.

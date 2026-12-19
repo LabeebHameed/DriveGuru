@@ -1,0 +1,4 @@
+# DriveGuru admin
+Use the rhythm of a school timetable. Align lesson times and people in columns, with instructor names under students on phones. Use Geist with tabular figures. Group the daily totals in one white strip. Keep a deep green navigation rail with mint highlighting for the current page. Reserve red for urgent exceptions and use explicit urgency text. Use full-row links and preserve visible keyboard focus. Put sample route information below operational records.
+
+Use the same summary strip on directory, schedule, vehicle and report pages. Keep creation actions in the header and filters next to search. On phones, show labeled fields within each directory row and reveal navigation from the current section. Keep course editors closed until requested. Use a compact header and clearly grouped fields on forms. Keep invoice navigation and print controls off the printed sheet.

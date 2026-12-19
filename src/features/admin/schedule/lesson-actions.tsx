@@ -21,10 +21,10 @@ export function LessonActions({ lessonId, startsAtLocal }: { lessonId: string; s
         <Button type="submit" name="intent" value="cancel" variant="destructive" size="xs" disabled={pending}>
           Cancel
         </Button>
-        <details className="relative">
-          <summary className="inline-flex h-6 cursor-pointer list-none items-center rounded-4xl border border-border bg-input/30 px-2.5 text-xs font-medium hover:bg-input/50">Move</summary>
-          <div className="absolute right-0 z-10 mt-1 flex w-64 flex-col gap-2 rounded-2xl bg-popover p-3 shadow-lg ring-1 ring-foreground/10">
-            <Input type="datetime-local" name="startsAt" step={900} defaultValue={startsAtLocal} />
+        <details className="sm:relative">
+          <summary className="inline-flex h-10 cursor-pointer list-none items-center rounded-lg sm:h-9 border border-border bg-input/30 px-2.5 text-xs font-medium hover:bg-input/50">Move</summary>
+          <div className="mt-1 flex w-full sm:absolute sm:right-0 sm:z-10 sm:w-64 flex-col gap-2 rounded-2xl bg-popover p-3 shadow-lg ring-1 ring-foreground/10">
+            <Input aria-label="New lesson time" type="datetime-local" name="startsAt" step={900} defaultValue={startsAtLocal} />
             <Button type="submit" name="intent" value="move" size="sm" disabled={pending}>
               Move lesson
             </Button>
