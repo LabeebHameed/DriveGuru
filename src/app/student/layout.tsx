@@ -1,44 +1,46 @@
 import "./standalone.css";
+import { LogOut } from "lucide-react";
 import { requireRole } from "@/server/auth/session";
 import { getActiveCourse } from "@/features/student/queries";
-import { House, ChartNoAxesColumn, ClipboardCheck, LogOut } from "lucide-react";
+import { getStudentName } from "@/features/student/profile";
+import { initials } from "@/features/student/initials";
 import { logout } from "@/app/login/actions";
-import { Logo } from "@/components/logo";
 import { MobileTabs } from "@/components/shell/mobile-tabs";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { Arrival } from "./arrival";
+import { AvatarMenu } from "./avatar-menu";
+import { HeaderTitle } from "./header-title";
 import { InstallApp } from "./install-app";
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
   const { sub } = await requireRole("student");
-  const course = await getActiveCourse(sub);
+  const [course, name] = await Promise.all([getActiveCourse(sub), getStudentName(sub)]);
   const refresher = course?.lessonCount === null;
   return (
-    <div data-student-app="" className={refresher ? "min-h-svh" : "min-h-svh pb-20"}>
+    <div data-student-app="" className={refresher ? "min-h-svh" : "min-h-svh pb-28"}>
       <ServiceWorkerRegister />
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-12 max-w-3xl items-center gap-2 px-4">
-          <Logo />
-          <div className="ml-auto flex items-center gap-2">
-            <InstallApp />
+      <header className="mx-auto flex h-16 max-w-md items-center justify-between px-4 pt-2">
+        <HeaderTitle />
+        <div className="flex items-center gap-2">
+          <InstallApp />
+          <AvatarMenu initials={initials(name)} name={name}>
             <form action={logout}>
-              <button type="submit" title="Sign out"
-                className="flex h-10 items-center gap-2 rounded-full px-2 text-sm font-medium hover:bg-muted">
-                <LogOut size={18} aria-hidden="true" />
-                <span className="max-sm:sr-only">Sign out</span>
+              <button type="submit"
+                className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium hover:bg-muted">
+                <LogOut size={16} aria-hidden="true" /> Sign out
               </button>
             </form>
-          </div>
+          </AvatarMenu>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl p-4">
+      <main className="mx-auto max-w-md px-4">
         <Arrival />
-        <div className="grid gap-5 pb-6">{children}</div>
+        <div className="grid gap-3 pb-6">{children}</div>
       </main>
       {!refresher && <MobileTabs tabs={[
-        { href: "/student/home", label: "Home", icon: <House /> },
-        { href: "/student/progress", label: "My progress", icon: <ChartNoAxesColumn /> },
-        { href: "/student/tests", label: "Tests", icon: <ClipboardCheck /> },
+        { href: "/student/home", label: "Home" },
+        { href: "/student/progress", label: "Progress" },
+        { href: "/student/tests", label: "Tests" },
       ]} />}
     </div>
   );

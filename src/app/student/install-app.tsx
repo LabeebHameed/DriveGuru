@@ -1,6 +1,5 @@
 "use client";
 
-import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface InstallPrompt extends Event {
@@ -49,8 +48,8 @@ export function InstallApp() {
     <>
       {!installed && (
         <button type="button" onClick={install}
-          className="inline-flex h-9 [@media(display-mode:standalone)]:hidden items-center gap-2 rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-          <Download size={16} aria-hidden="true" /> Install app
+          className="inline-flex h-[30px] [@media(display-mode:standalone)]:hidden items-center rounded-full border bg-card px-3 text-xs text-ink-2 hover:bg-muted">
+          Install app
         </button>
       )}
       <dialog ref={help} aria-labelledby="install-title"

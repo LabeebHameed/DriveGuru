@@ -1,19 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ClipboardCheck, Timer } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowRight, ChevronLeft } from "lucide-react";
 import { createPaper, passMark, seconds, total, advance, duration, type Attempt } from "@/features/student/practice";
+import { appendResult, HISTORY_KEY, parseHistory, summarise, toResult } from "@/features/student/practice-history";
+import { cn } from "@/lib/utils";
 import { RoadSign } from "./road-sign";
+
+const HISTORY_EVENT = "dg-practice-history";
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(HISTORY_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(HISTORY_EVENT, onChange);
+  };
+}
+
+function readHistory() {
+  try {
+    return localStorage.getItem(HISTORY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const card = "grid gap-3.5 rounded-3xl border bg-card p-4";
 
 export function Practice() {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [now, setNow] = useState(0);
+  const saved = useRef<Attempt | null>(null);
+  const stored = useSyncExternalStore(subscribe, readHistory, () => null);
+  const stats = useMemo(() => summarise(parseHistory(stored)), [stored]);
   const { paper = [], answers = [], deadline = 0 } = attempt ?? {};
   const index = answers.length;
   const question = paper[index];
   const remaining = Math.max(0, Math.ceil((deadline - now) / 1000));
   const score = paper.filter((q, i) => answers[i] === q.correct).length;
+  const finished = !!attempt && !question;
 
   function start() {
     const time = Date.now();
@@ -36,64 +63,108 @@ export function Practice() {
     };
   }, [question]);
 
-  return <section aria-label="Learner’s practice" className="rounded-2xl border border-primary/20 bg-card p-5 shadow-sm">
-    <div className="flex items-center gap-2">
-      <ClipboardCheck size={20} className="text-primary" />
-      <h2 className="text-lg font-semibold">RTO learner’s mock test</h2>
+  // Keep each finished attempt on this device so Best, Attempts and Weakest have something to show.
+  useEffect(() => {
+    if (!finished || !attempt || saved.current === attempt) return;
+    saved.current = attempt;
+    try {
+      localStorage.setItem(HISTORY_KEY, appendResult(localStorage.getItem(HISTORY_KEY), toResult(attempt.paper, attempt.answers, Date.now())));
+      window.dispatchEvent(new Event(HISTORY_EVENT));
+    } catch {
+      // Private browsing can refuse storage; the practice itself still works.
+    }
+  }, [finished, attempt]);
+
+  const quit = <button type="button" onClick={() => setAttempt(null)}
+    className="flex h-8 w-fit items-center gap-1 rounded-full border bg-card pr-3 pl-2 text-xs">
+    <ChevronLeft size={14} aria-hidden="true" /> {finished ? "Close review" : "Quit practice"}
+  </button>;
+
+  if (!attempt) return <section aria-label="Road sign practice" className={card}>
+    <div className="flex h-[120px] items-center justify-center gap-3.5 rounded-[18px] bg-background">
+      <RoadSign sign="yield" size={52} />
+      <RoadSign sign="speed" size={56} />
+      <RoadSign sign="right" size={52} />
     </div>
-    {!attempt ? <>
-      <p className="mt-2 text-sm text-muted-foreground">Maharashtra · English · Practice only</p>
-      <dl className="my-4 grid grid-cols-3 divide-x rounded-xl bg-accent-tint py-3 text-center text-primary">
-        {[["Questions", total], ["Time each", seconds + "s"], ["To pass", passMark + "/" + total]].map(([label, value]) =>
-          <div key={label} className="flex flex-col-reverse"><dt className="text-xs">{label}</dt><dd className="text-xl font-semibold">{value}</dd></div>)}
-      </dl>
-      <p className="text-sm">Answer random questions on Indian road signs and traffic rules. Tap an option to lock it in and move on. Unanswered questions time out and score zero.</p>
-      <Button className="mt-4" size="lg" onClick={start}>Start mock test</Button>
-    </> : question ? <>
-      <div className="mt-4 flex items-center justify-between text-sm">
-        <span>Question {index + 1} of {total}</span>
-        <span role="timer" className={`flex items-center gap-1 font-semibold tabular-nums ${remaining <= 5 ? "text-destructive" : "text-primary"}`}><Timer size={16} />{remaining}s</span>
+    <div>
+      <h2 className="text-base font-semibold tracking-tight">Road sign practice</h2>
+      <p className="mt-0.5 text-xs text-muted-foreground">{total} questions · {seconds} seconds each · from the RTO learner’s test bank</p>
+      <p className="mt-1 text-xs text-muted-foreground">Pass mark {passMark} of {total}. Tap an option to lock it in; unanswered questions time out and score zero. Practice only.</p>
+    </div>
+    <dl className="grid grid-cols-3 gap-1.5">
+      <div className="rounded-[14px] bg-background p-2.5">
+        <dt className="text-[10px] text-muted-foreground">Best score</dt>
+        <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{stats.best ? `${stats.best.score} / ${stats.best.total}` : "—"}</dd>
       </div>
-      <progress className="my-2 h-1.5 w-full accent-primary" aria-label="Time left" value={remaining} max={seconds} />
-      <div aria-live="polite" aria-atomic="true">
-        {answers.at(-1) === null && <p className="text-sm text-destructive">Time ran out on the previous question.</p>}
-        <h3 className="mb-3 font-medium">{index + 1}. {question.prompt}</h3>
-        {question.sign && <RoadSign sign={question.sign} />}
+      <div className="rounded-[14px] bg-background p-2.5">
+        <dt className="text-[10px] text-muted-foreground">Attempts</dt>
+        <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{stats.attempts || "—"}</dd>
       </div>
-      <div key={index} className="grid gap-2">
+      <div className="rounded-[14px] bg-warn-tint p-2.5 text-warn">
+        <dt className="text-[10px]">Weakest</dt>
+        <dd className="mt-[3px] text-[13px] font-semibold">{stats.weakest ?? "—"}</dd>
+      </div>
+    </dl>
+    <button type="button" onClick={start}
+      className="flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-primary-foreground">
+      Start practice <ArrowRight size={16} aria-hidden="true" />
+    </button>
+  </section>;
+
+  if (question) return <>
+    {quit}
+    <section aria-label="Road sign practice" className={card}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Road sign practice</h2>
+        <div className="flex gap-1.5">
+          <span className="flex h-[22px] items-center rounded-full bg-muted px-2.5 text-[11px] font-medium text-ink-2 tabular-nums">{index + 1} / {total}</span>
+          <span role="timer" aria-label="Time left" className={cn("flex h-[22px] items-center rounded-full px-2.5 text-[11px] font-medium tabular-nums",
+            remaining <= 5 ? "bg-bad-tint text-bad" : "bg-warn-tint text-warn")}>{clock(remaining)}</span>
+        </div>
+      </div>
+      <div aria-live="polite" aria-atomic="true" className="grid gap-3">
+        {answers.at(-1) === null && <p className="text-xs text-bad">Time ran out on the previous question.</p>}
+        {question.sign && <div className="flex h-[130px] items-center justify-center rounded-[18px] bg-background">
+          <RoadSign sign={question.sign} size={96} />
+        </div>}
+        <h3 className="font-medium">{question.prompt}</h3>
+      </div>
+      <div key={index} className="grid gap-1.5">
         {question.choices.map((choice, i) => (
-          <button key={choice} type="button" className="flex items-center gap-3 rounded-xl border p-3 text-left text-sm hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+          <button key={choice} type="button"
+            className="min-h-[42px] rounded-[14px] border bg-card px-3.5 py-2 text-left text-[13px] hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
             onClick={() => {
               const time = Date.now();
               setNow(time);
               setAttempt(current => current === attempt ? advance(attempt, time, i) : current);
             }}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-tint font-semibold text-primary">{"ABC"[i]}</span>
             {choice}
           </button>
         ))}
       </div>
-      <Button className="mt-3" variant="outline" onClick={() => setAttempt(null)}>Exit mock test</Button>
-    </> : <>
-      <h3 role="status" className="my-3 text-xl font-semibold">{score >= passMark ? "Passed" : "Not passed"} · {score}/{total}</h3>
-      <p className="mb-3 text-sm">{passMark} correct required · {answers.filter(a => a === null).length} timed out</p>
-      <div className="flex gap-2">
-        <Button onClick={start}>Try again</Button>
-        <Button variant="outline" onClick={() => setAttempt(null)}>Close review</Button>
-      </div>
-      <ol className="mt-4 divide-y text-sm">
+    </section>
+  </>;
+
+  return <>
+    {quit}
+    <section aria-label="Practice result" className={card}>
+      <h2 role="status" className="text-xl font-semibold tracking-tight">{score >= passMark ? "Passed" : "Not passed"} · {score}/{total}</h2>
+      <p className="text-xs text-muted-foreground">{passMark} correct required · {answers.filter(a => a === null).length} timed out</p>
+      <button type="button" onClick={start}
+        className="flex h-11 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">Try again</button>
+      <ol className="divide-y text-[13px]">
         {paper.map((q, i) => {
           const answer = answers[i];
           return <li key={i} className="space-y-1 py-3">
             <p className="font-medium">{i + 1}. {q.prompt}</p>
             {q.sign && <RoadSign sign={q.sign} size={64} />}
-            {answer !== q.correct && <p className="text-destructive">{answer == null ? "Timed out" : "Incorrect · You chose " + q.choices[answer]}</p>}
+            {answer !== q.correct && <p className="text-bad">{answer == null ? "Timed out" : "Incorrect · You chose " + q.choices[answer]}</p>}
             <p className="font-medium text-primary">Correct answer · {q.choices[q.correct]}</p>
             <p className="text-muted-foreground">{q.explanation}</p>
           </li>;
         })}
       </ol>
-      <a className="text-sm text-primary underline" href="https://transport.maharashtra.gov.in/Site/Upload/Pdf/Question-Bank-English.pdf" target="_blank" rel="noreferrer">Maharashtra learner’s licence question bank (PDF)</a>
-    </>}
-  </section>;
+      <a className="text-xs text-primary underline" href="https://transport.maharashtra.gov.in/Site/Upload/Pdf/Question-Bank-English.pdf" target="_blank" rel="noreferrer">Maharashtra learner’s licence question bank (PDF)</a>
+    </section>
+  </>;
 }

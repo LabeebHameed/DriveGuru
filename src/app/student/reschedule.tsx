@@ -1,9 +1,10 @@
 "use client";
 
-import { CalendarClock, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { lessonTime, schoolDay } from "@/features/student/report";
 import { choices, startTime, timeRange, type Slot } from "@/features/student/schedule";
 import { scheduleOptions } from "./scheduling";
@@ -27,7 +28,7 @@ async function available(lesson: Lesson, day: string) {
     result.busy, day, Date.now()) };
 }
 
-export function Reschedule({ lesson }: { lesson: Lesson }) {
+export function Reschedule({ lesson, className }: { lesson: Lesson; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [day, setDay] = useState(schoolDay(lesson.startsAt));
@@ -95,13 +96,13 @@ export function Reschedule({ lesson }: { lesson: Lesson }) {
   }
 
   return <>
-    <button type="button" aria-haspopup="dialog" className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent-tint px-3 text-sm font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+    <button type="button" aria-haspopup="dialog" className={cn("inline-flex h-8 items-center justify-center rounded-full border bg-card px-3 text-xs hover:bg-muted", className)}
       onClick={() => {
         setSaved("");
         dialog.current?.showModal();
         void load(schoolDay(lesson.startsAt));
       }}>
-      <CalendarClock size={16} /> Change time
+      Reschedule
     </button>
     <dialog ref={dialog} aria-label="Change lesson time"
       onCancel={event => { if (saving) event.preventDefault(); }}

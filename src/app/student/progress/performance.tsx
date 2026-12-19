@@ -1,7 +1,8 @@
 "use client";
 
-import { Eye, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useId, useRef } from "react";
+import { cn } from "@/lib/utils";
 
 const levels = [
   "Needs guidance",
@@ -17,9 +18,11 @@ type Props = {
   completed: number;
   ratings?: Rating[];
   lesson?: { number: number; time: string; instructor: string; minutes: number };
+  /** "solid" is the dark pill used for the whole course; the default is the light pill used per lesson. */
+  tone?: "solid" | "soft";
 };
 
-export function Performance({ completed, ratings, lesson }: Props) {
+export function Performance({ completed, ratings, lesson, tone = "soft" }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const label = lesson ? `View performance for lesson ${lesson.number}, ${lesson.time}` : "View driving performance";
@@ -28,8 +31,9 @@ export function Performance({ completed, ratings, lesson }: Props) {
   return <>
     <button type="button" title={label} aria-label={label}
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}
-      className="inline-flex h-10 items-center justify-center gap-1.5 px-3 text-sm font-medium rounded-full bg-accent-tint text-primary hover:bg-primary hover:text-primary-foreground">
-      <Eye size={18} aria-hidden="true" /> View
+      className={cn("inline-flex h-8 items-center justify-center rounded-full px-3 text-xs font-medium",
+        tone === "solid" ? "bg-foreground text-background hover:bg-foreground/85" : "bg-muted text-foreground hover:bg-accent-tint hover:text-primary")}>
+      Performance
     </button>
     <dialog ref={dialog} aria-labelledby={titleId}
       className="m-auto max-h-[90svh] w-[min(92vw,28rem)] rounded-3xl bg-card p-5 text-foreground shadow-xl backdrop:bg-black/50">
