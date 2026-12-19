@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   IconBell as Bell,
-  IconHelpCircle as CircleHelp,
   IconBook as BookOpen,
   IconCar as CarFront,
   IconChecks as CheckCheck,
@@ -26,7 +25,7 @@ import { loadRoadRoutes, type RoadRoutes } from "./road-routes";
 import { FleetMap } from "./map";
 
 
-const destinations = [...ADMIN_NAV, { href: "/admin/help", label: "Help", icon: CircleHelp }, { href: SETTINGS_HREF, label: "Courses & settings", icon: Settings }];
+const destinations = [...ADMIN_NAV, { href: SETTINGS_HREF, label: "Courses & settings", icon: Settings }];
 const metrics = [
   { label: "Vehicles", title: "Vehicles in the field", icon: CarFront, count: lessonVehicles.length },
   { label: "Instructors", title: "Instructors in the field", icon: UserRound, count: instructors.length },

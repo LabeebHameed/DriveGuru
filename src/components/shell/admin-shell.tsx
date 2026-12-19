@@ -5,7 +5,6 @@ import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
   IconArrowLeft as ArrowLeft,
-  IconHelpCircle as CircleHelp,
   IconLogout as LogOut,
   IconMenu2 as Menu,
   IconSettings as Settings,
@@ -46,7 +45,6 @@ export function AdminShell({ children, title, actions, dashboard = false }: {
   const { dark } = useContext(ThemeContext)
   const path = usePathname()
   const active = ADMIN_NAV.find(item => isActive(path, item.href))
-  const isHelp = path === "/admin/help"
   const nested = active && active.href !== path
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState(false)
@@ -72,7 +70,6 @@ export function AdminShell({ children, title, actions, dashboard = false }: {
             <Link onClick={close} key={href} href={href} aria-current={isActive(path, href) ? "page" : undefined}><i><Icon /></i>{label}</Link>
           ))}
         </nav>
-        <Link href="/admin/help" onClick={close} aria-current={isHelp ? "page" : undefined}><i><CircleHelp /></i>Help</Link>
         <Link onClick={close} href={SETTINGS_HREF} aria-current={path === SETTINGS_HREF ? "page" : undefined}><i><Settings /></i>Courses &amp; settings</Link>
         <ThemeToggle />
         <form action={logout}><button><i><LogOut /></i>Sign out</button></form>
