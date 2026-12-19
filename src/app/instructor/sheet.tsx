@@ -7,8 +7,9 @@ import { initials } from "@/features/instructor/route-view";
 import type { RouteMapData } from "@/features/instructor/route-data";
 import type { Stops } from "@/features/fleet/route-map";
 import { routeLayers, type MapStop } from "./route-card";
+import { learnerGlance, type Glance } from "./actions";
 
-export type Lesson = { stops: Stops | null; id: string; name: string; vehicleType: string; type: string; status: string; minutes: number; time: string };
+export type Lesson = { stops: Stops | null; id: string; name: string; vehicleType: string; type: string; status: string; minutes: number; time: string; noted: boolean };
 
 const primary = "min-h-11 flex-1 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50";
 const quiet = "min-h-11 rounded-full border bg-card px-5 text-sm font-medium disabled:opacity-50";
@@ -20,7 +21,7 @@ const chip: Record<string, string> = {
 };
 
 /** Bottom sheet over a full-height map for one student: where to collect them and what to do next. */
-export function PickupSheet({ dark, row, number, total, state, data, stops, regNumber, road, matches, live, busy, rider, notice, error, onClose, onNotify, onWatch, onCommand, onAbsent }: {
+export function PickupSheet({ dark, row, number, total, state, data, stops, regNumber, road, matches, live, busy, rider, notice, error, onClose, onNotify, onWatch, onCommand, onAbsent, onNotes }: {
   dark: boolean; row: Lesson; number: number; total: number; state: string;
   data: RouteMapData; stops: MapStop[];
   regNumber?: string;
@@ -39,6 +40,8 @@ export function PickupSheet({ dark, row, number, total, state, data, stops, regN
   onWatch: () => void;
   onCommand: (cmd: "start" | "finish" | "drop") => void;
   onAbsent: (absent: boolean) => void;
+  /** Open the rating sheet for this lesson. */
+  onNotes: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [fitRequest, refit] = useState(0);
@@ -47,6 +50,14 @@ export function PickupSheet({ dark, row, number, total, state, data, stops, regN
     node.showModal();
     return () => node.close();
   }, []);
+
+  const [glance, setGlance] = useState<{ id: string; data: Glance | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    learnerGlance(row.id).then((data) => { if (live) setGlance({ id: row.id, data }); }).catch(() => { if (live) setGlance({ id: row.id, data: null }); });
+    return () => { live = false; };
+  }, [row.id]);
+  const progress = glance?.id === row.id ? glance.data : null;
 
   const mine = stops.find((s) => s.id === row.id);
   const layers = routeLayers(data, mine ? [mine] : [], row.id, dark);
@@ -88,6 +99,13 @@ export function PickupSheet({ dark, row, number, total, state, data, stops, regN
             <div><div className="text-xs text-muted-foreground">Drop-off</div><div className="font-medium">{!row.stops ? "Not set" : same ? "Same as pickup" : "Pinned on the map"}</div></div></div>
         </div>
 
+        {progress && <div aria-label="Learner progress" className="flex flex-col gap-1 rounded-[18px] bg-background px-3.5 py-3 text-[13px]">
+          <div className="flex items-center justify-between"><span className="text-[11px] text-muted-foreground">Progress</span>
+            <span className="font-medium tabular-nums">{progress.done}{progress.total === null ? "" : ` of ${progress.total}`} lessons done</span></div>
+          <div className="font-medium">{progress.needsWork}</div>
+          {progress.lastRemark && <p className="line-clamp-2 text-[12px] text-muted-foreground">Last lesson: “{progress.lastRemark}”</p>}
+        </div>}
+
         {state === "Waiting" && <>
           {!road ? <p className="rounded-2xl bg-warn-tint px-3.5 py-3 text-sm text-warn">Scan an available vehicle in the Vehicle tab first.</p>
             : !matches ? <p className="rounded-2xl bg-warn-tint px-3.5 py-3 text-sm text-warn">Choose a vehicle matching this course.</p> : null}
@@ -106,7 +124,10 @@ export function PickupSheet({ dark, row, number, total, state, data, stops, regN
           <button disabled={busy || !rider} className={quiet} onClick={() => onCommand("drop")}>Mark dropped off</button>
         </div>}
         {state === "Driving" && <button disabled={busy} className={primary + " flex-none"} onClick={() => onCommand("finish")}>End session</button>}
-        {state === "Finished" && rider && <button disabled={busy} className={primary + " flex-none"} onClick={() => onCommand("drop")}>Mark dropped off</button>}
+        {state === "Finished" && <div className="flex gap-2">
+          {rider && <button disabled={busy} className={primary} onClick={() => onCommand("drop")}>Mark dropped off</button>}
+          <button disabled={busy} className={(rider ? quiet : primary)} onClick={onNotes}>{row.noted ? "Edit notes" : "Add notes"}</button>
+        </div>}
         {state === "Absent" && <button disabled={busy} className={quiet} onClick={() => onAbsent(false)}>Undo absence</button>}
         {regNumber && state !== "Absent" && <p className="text-center text-xs text-muted-foreground">Vehicle · {regNumber}</p>}
         {notice && <p role="alert" className="text-sm">{notice}</p>}

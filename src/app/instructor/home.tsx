@@ -1,10 +1,11 @@
 "use client";
 
 import { useMapTheme } from "@/components/shell/driving-app";
-import { CarFront, MapPin } from "lucide-react";
+import { CarFront, MapPin, NotebookPen, Search } from "lucide-react";
 import { DriverCard } from "@/features/ratings/card";
 import { useSearchParams } from "next/navigation";
 import { nearPickup } from "@/features/fleet/nearby";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FleetPanel, Refresh } from "@/features/fleet/controls";
 import { notifyPickup, run } from "@/features/fleet/actions";
@@ -18,6 +19,7 @@ import { Header } from "./header";
 import { DrivingNav } from "@/components/shell/driving-nav";
 import { RouteCard, type MapStop, type StopTone } from "./route-card";
 import { PickupSheet, type Lesson } from "./sheet";
+import { NotesSheet } from "./notes-sheet";
 
 const dark = "flex h-[34px] items-center rounded-full px-3.5 text-xs font-medium disabled:opacity-50";
 
@@ -45,6 +47,7 @@ export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, at
   const [error, setError] = useState(false);
   const [preview, setPreview] = useState(false);
   const [notice, setNotice] = useState("");
+  const [rating, setRating] = useState<{ id: string; name: string } | null>(null);
   const rows = lessons;
   const vehicle = fleet.cars.find(c => c.mine);
   const road = vehicle?.label === "On road";
@@ -121,7 +124,9 @@ export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, at
   return (
     <>
       <ServiceWorkerRegister /><Refresh />
-      <Header name={profile.name} />
+      <Header name={profile.name}>
+        {tab === "Home" && <Link href="/instructor/learners" aria-label="Find a learner" title="Find a learner" className="grid size-[30px] place-items-center rounded-full border bg-card"><Search size={15} aria-hidden="true" /></Link>}
+      </Header>
       {pending && <dialog ref={approval} aria-labelledby="approve-title" className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/50">
         <h2 id="approve-title" className="text-xl font-semibold">Approve attendance?</h2>
         <p className="my-4 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">{pending.name}</strong> scanned the QR code for {vehicle?.name} · {vehicle?.reg}. Only approve if the student is in the vehicle.</p>
@@ -203,7 +208,7 @@ export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, at
                       <span className={cn("block truncate font-medium", t === "Absent" && "text-muted-foreground line-through")}>{s.name}</span>
                       <span className="mt-1 block text-xs wrap-anywhere text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
                     </span>
-                    {t === "Finished" ? <Chip tone="ok">Finished</Chip> : t === "Driving" ? <Chip tone="dark">Driving</Chip> : t === "Absent" ? <Chip tone="bad">Absent</Chip>
+                    {t === "Finished" ? (s.noted ? <Chip tone="ok">Rated</Chip> : <Chip tone="ok">Finished</Chip>) : t === "Driving" ? <Chip tone="dark">Driving</Chip> : t === "Absent" ? <Chip tone="bad">Absent</Chip>
                       : t === "Picked up" ? <Chip tone="ok">Picked up</Chip> : t === "Confirm pickup" ? <Chip tone="warn">Boarding</Chip>
                       : s.id === nextRow?.id ? <span className="flex h-7 items-center rounded-full bg-primary px-[11px] text-[11px] font-medium text-primary-foreground">Pick up</span>
                       : <span className="text-[11px] text-muted-foreground">{t === "Waiting" ? "Waiting" : t}</span>}
@@ -213,6 +218,8 @@ export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, at
                     {t === "Confirm pickup" ? <div className={base}>{body}</div> :
                       <button onClick={() => open(s.id)} className={cn(base, t === "Finished" && "opacity-60", (t === "Driving" || t === "Picked up") && "bg-background")}>{body}</button>}
                     <DriverCard lessonId={s.id} compact={t !== "Finished"} label={t === "Finished" ? "Rate" : "View stats for "+s.name} />
+                    {t === "Finished" && <button aria-label={(s.noted ? "Edit lesson notes for " : "Add lesson notes for ") + s.name} title="Lesson notes" onClick={() => setRating({ id: s.id, name: s.name })}
+                      className="grid size-10 shrink-0 place-items-center rounded-full bg-muted"><NotebookPen size={16} aria-hidden="true" /></button>}
                   </li>;
                 })}
               </ol>}
@@ -240,7 +247,10 @@ export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, at
         road={!!road} matches={vehicle?.type === current.vehicleType} live={!!live} busy={busy}
         rider={fleet.riders.some(r => r.id === current.id)} notice={notice} error={error}
         onClose={() => setSheet(false)} onNotify={notify} onWatch={() => { watch(current.id); setSheet(false); }} onAbsent={toggle}
-        onCommand={cmd => void manage(cmd, current.id)} />}
+        onCommand={cmd => void manage(cmd, current.id)}
+        onNotes={() => { setSheet(false); setRating({ id: current.id, name: current.name }); }} />}
+      {rating && <NotesSheet lessonId={rating.id} name={rating.name} onClose={() => setRating(null)} onSaved={() => setRating(null)} />}
+
     </>
   );
 }

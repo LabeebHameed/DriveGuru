@@ -44,5 +44,5 @@ export default async function InstructorPage() {
     id: l.id, name: l.student, stops: l.stops, time: startTime(l.startsAt),
   }))} profile={profile} fleet={fleet} date={formatDate(now)} tomorrowDate={formatDate(schoolBounds(now).end)} attendance={attendance}
     lessons={today.map(l => ({ id: l.id, stops:l.stops, name: l.student, time: startTime(l.startsAt), vehicleType: l.vehicleType,
-      minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status }))} />;
+      minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status, noted: l.noted }))} />;
 }

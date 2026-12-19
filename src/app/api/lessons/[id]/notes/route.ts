@@ -1,21 +1,13 @@
 import { eq, sql } from "drizzle-orm";
-import { z } from "zod";
 import { getDb } from "@/db/client";
 import { lessonNotes, lessons } from "@/db/schema";
 import { apiAuth, jsonError } from "@/server/auth/api";
-import { SKILLS } from "@/server/domain/skills";
+import { notesInput as body } from "@/features/instructor/notes";
 import { completeLesson } from "@/server/scheduling/booking";
 import { readJson, uuid } from "../../../_lib/http";
 import { lessonOwner } from "../../../_lib/lessons";
 
 export const dynamic = "force-dynamic";
-
-const rating = z.number().int().min(1).max(5);
-const body = z.object({
-  skills: z.partialRecord(z.enum(Object.keys(SKILLS) as [keyof typeof SKILLS, ...(keyof typeof SKILLS)[]]), rating),
-  overall: rating,
-  remarks: z.string().trim().max(2000).optional(),
-});
 
 /** Save the instructor's notes for a lesson and mark it completed. Safe to call again to edit the notes. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
