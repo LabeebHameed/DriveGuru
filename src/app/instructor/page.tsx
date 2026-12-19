@@ -7,6 +7,8 @@ import { requireRole } from "@/server/auth/session";
 import { schoolBounds } from "@/features/student/report";
 import { getRouteLessons, getTodaysLessons } from "@/features/instructor/queries";
 import { startTime } from "@/features/student/schedule";
+import { getRouteMapData } from "@/features/instructor/route-data";
+import { getMyPapers } from "@/features/instructor/papers-query";
 import { Home } from "./home";
 
 export const metadata = { title: "Instructor home" };
@@ -33,9 +35,12 @@ export default async function InstructorPage() {
   const now = new Date();
   const today = await getRouteLessons(sub, now);
   const upcoming = await getRouteLessons(sub, schoolBounds(now).end);
-  return <Home tomorrow={upcoming.filter(l => l.status === "scheduled").map(l => ({
+  const [todayMap, tomorrowMap, papers] = await Promise.all([
+    getRouteMapData(sub, now), getRouteMapData(sub, schoolBounds(now).end), getMyPapers(sub, now),
+  ]);
+  return <Home map={{ today: todayMap, tomorrow: tomorrowMap }} papers={papers} tomorrow={upcoming.filter(l => l.status === "scheduled").map(l => ({
     id: l.id, name: l.student, stops: l.stops, time: startTime(l.startsAt),
-  }))} profile={profile} fleet={fleet} date={new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })} attendance={attendance}
+  }))} profile={profile} fleet={fleet} date={now.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).replace(",", "")} attendance={attendance}
     lessons={today.map(l => ({ id: l.id, stops:l.stops, name: l.student, time: startTime(l.startsAt), vehicleType: l.vehicleType,
       minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status }))} />;
 }

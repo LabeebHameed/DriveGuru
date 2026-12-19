@@ -1,224 +1,221 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { RouteMap, type Stops } from "@/features/fleet/route-map";
-import { useEffect, useRef, useState } from "react";
-import { CarFront, CircleUserRound, House, Timer, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
 import { notifyPickup, run } from "@/features/fleet/actions";
 import type { Fleet, Command } from "@/features/fleet/store";
-import { Logo } from "@/components/logo";
+import type { RouteMapData } from "@/features/instructor/route-data";
+import type { Papers } from "@/features/instructor/papers-query";
+import { hoursMinutes, type Point } from "@/features/instructor/route-view";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
-import { logout } from "@/app/login/actions";
+import { cn } from "@/lib/utils";
+import { Header } from "./header";
+import { TabBar } from "./tab-bar";
+import { RouteCard, type MapStop, type StopTone } from "./route-card";
+import { PickupSheet, type Lesson } from "./sheet";
 
-const tabs = [["Home", House], ["Vehicle", CarFront], ["Profile", CircleUserRound]] as const;
-type Lesson = { stops: Stops | null; id: string; name: string; vehicleType: string; type: string; status: string; minutes: number; time: string };
+const dark = "flex h-[34px] items-center rounded-full px-3.5 text-xs font-medium disabled:opacity-50";
 
-export function Home({ profile, date, tomorrow, lessons, fleet, attendance }: {
+export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map, papers }: {
   profile: { name: string; email: string };
   date: string;
   lessons: Lesson[];
   tomorrow: Pick<Lesson, "id" | "name" | "time" | "stops">[];
   fleet: Fleet;
   attendance: (id: string, absent: boolean) => Promise<boolean>;
+  map: { today: RouteMapData; tomorrow: RouteMapData };
+  papers: Papers | null;
 }) {
   const params = useSearchParams();
-  const [tab, setTab] = useState(params.get("tab")==="vehicle"?"Vehicle":"Home");
+  const [tab, setTab] = useState<"Home" | "Vehicle">(params.get("tab") === "vehicle" ? "Vehicle" : "Home");
   const [selected, setSelected] = useState("");
-  const [details, setDetails] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
   const [preview, setPreview] = useState(false);
+  const [notice, setNotice] = useState("");
   const rows = lessons;
-  const [notice,setNotice] = useState("");
-  const vehicle = fleet.cars.find(c=>c.mine);
-  const road = vehicle?.label==="On road";
-  const live = fleet.riders.find(r=>r.driving && !r.finished);
-  async function manage(cmd:Command,id:string) {
+  const vehicle = fleet.cars.find(c => c.mine);
+  const road = vehicle?.label === "On road";
+  const live = fleet.riders.find(r => r.driving && !r.finished);
+
+  async function manage(cmd: Command, id: string) {
     if (!vehicle) return;
     setBusy(true);
     try {
-      const message = await run(cmd,vehicle.id,vehicle.since,id);
+      const message = await run(cmd, vehicle.id, vehicle.since, id);
       setNotice(message);
-      if (!message) dialog.current?.close();
+      if (!message) setSheet(false);
     } catch { setNotice("Connection lost. Refresh to check the trip."); } finally { setBusy(false); }
   }
   function status(s: Lesson) {
-    const r = fleet.riders.find(r=>r.id===s.id);
-    if (r) return r.finished?"Finished":r.driving?"Driving":r.confirmed?"Picked up":"Confirm pickup";
-    return s.status==="scheduled"?"Waiting":s.status==="no_show"?"Absent":s.status;
+    const r = fleet.riders.find(r => r.id === s.id);
+    if (r) return r.finished ? "Finished" : r.driving ? "Driving" : r.confirmed ? "Picked up" : "Confirm pickup";
+    return s.status === "scheduled" ? "Waiting" : s.status === "no_show" ? "Absent" : s.status === "completed" ? "Finished" : s.status;
   }
-  const remaining = rows.reduce((total, row) =>
-    total + (["Waiting","Confirm pickup","Picked up"].includes(status(row)) ? row.minutes : 0), 0);
   const current = rows.find(s => s.id === selected);
-  const missing = current?.status === "no_show";
   const state = current && status(current);
-  const minutes = current?.minutes;
-  function change(next: "Driving" | "Finished" | "Dropped off") {
-    if (current) void manage(next==="Driving"?"start":next==="Finished"?"finish":"drop",current.id);
-  }
-  useEffect(() => {
-    if (!current || state === "Confirm pickup") dialog.current?.close();
-  }, [current, state]);
-  function open(i: number) {
+  const number = rows.findIndex(s => s.id === selected) + 1;
+
+  // Riders waiting for the instructor to act on a check-in or the end of a session.
+  const attention = fleet.riders.filter(r => r !== live);
+
+  function open(id: string) {
     setNotice("");
-    setSelected(rows[i]!.id);
-    setDetails(false);
+    setSelected(id);
     setError(false);
-    dialog.current?.showModal();
+    setSheet(true);
   }
-  async function toggle() {
+  async function toggle(absent: boolean) {
     if (!current) return;
     setBusy(true);
     try {
-      if (!await attendance(current.id, !missing)) return setError(true);
-      dialog.current?.close();
+      if (!await attendance(current.id, absent)) return setError(true);
+      setSheet(false);
     } catch { setError(true); }
     finally { setBusy(false); }
   }
+  async function notify() {
+    if (!current || !vehicle) return;
+    setBusy(true);
+    try {
+      const sent = await notifyPickup(current.id, vehicle.id);
+      if (sent) setSheet(false);
+      setNotice(sent ? "Arrival sent. Ask the student to scan the vehicle sticker." : "Check the assignment or pending invitation.");
+    } finally { setBusy(false); }
+  }
+
+  const point = (id: string, stops: Lesson["stops"], data: RouteMapData): Point | undefined => data.pickups[id] ?? stops?.pickup;
+  const tone = (s: Lesson): StopTone => { const t = status(s); return t === "Absent" ? "absent" : ["Finished", "Driving", "Picked up"].includes(t) ? "done" : "next"; };
+  const stops: MapStop[] = rows.flatMap((s, i) => { const p = point(s.id, s.stops, map.today); return p ? [{ id: s.id, number: i + 1, point: p, tone: tone(s) }] : []; });
+  const nextRow = rows.find(s => status(s) === "Waiting" && point(s.id, s.stops, map.today));
+  const nextPoint = nextRow && point(nextRow.id, nextRow.stops, map.today);
+  const tomorrowStops: MapStop[] = tomorrow.flatMap((s, i) => { const p = point(s.id, s.stops, map.tomorrow); return p ? [{ id: s.id, number: i + 1, point: p, tone: "next" as const }] : []; });
+
+  const active = rows.filter(s => status(s) !== "Absent");
+  const minutes = map.today.minutes ?? active.reduce((t, s) => t + s.minutes, 0);
+  const tomorrowMinutes = map.tomorrow.minutes ?? 0;
+  const liveIndex = live ? rows.findIndex(s => s.id === live.id) : -1;
 
   return (
-    <div className="mx-auto min-h-svh max-w-md px-4 pb-20 [@media(max-height:730px)]:max-w-[370px]">
-      <ServiceWorkerRegister /><Refresh/>
-      <header className="flex h-12 min-[731px]:h-14 items-center justify-between">
-        <Logo /><span className="text-sm text-muted-foreground">{date}</span>
-      </header>
+    <div className="mx-auto min-h-svh max-w-md px-4 pb-28">
+      <ServiceWorkerRegister /><Refresh />
+      <Header name={profile.name} title={tab === "Vehicle" ? "Vehicle" : undefined}>
+        {tab === "Vehicle" && <VehicleScan variant="icon" disabled={!!vehicle} />}
+      </Header>
       <main>
-        <div className="mb-2 flex items-center justify-between">
-          <h1 className="text-2xl font-semibold tracking-tight">{tab === "Home" ? (preview ? "Tomorrow’s route" : "Today’s route") : tab}</h1>
-          {tab === "Home" && <button className="rounded-full bg-muted px-3 py-2 text-sm font-medium" onClick={() => setPreview(!preview)}>
-            {preview ? "Today" : "Tomorrow"}
-          </button>}
-          {tab==="Vehicle" && <VehicleScan disabled={!!vehicle}/>}
-        </div>
-        {notice && <p role="alert" className="mb-2 text-sm">{notice}</p>}
-        {tab === "Home" &&
-          <div className="mb-2 flex items-center gap-2 text-xs">
-            <CarFront size={17} className="text-primary"/>
-            <span>Assigned vehicle</span>
-            <b>{vehicle ? vehicle.name + " · " + vehicle.reg+" · "+vehicle.label : "Scan in Vehicle"}</b>
-          </div>}
-        {!(tab === "Home" && preview) && fleet.riders.map(r=><div key={r.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm">
-          <strong>{r.name}</strong>
-          {!r.confirmed ? <><span>Present in vehicle?</span>
-            <button disabled={busy} className="font-medium text-primary" onClick={()=>manage("confirm",r.id)}>Confirm pickup</button>
-            <button disabled={busy} onClick={()=>manage("reject",r.id)}>Reject</button></> :
-          r.driving && !r.finished ? <><Countdown start={r.driving} minutes={r.minutes}/>
-            <button disabled={busy} onClick={()=>manage("finish",r.id)}>End session</button></> :
-          <>{!r.finished && <button disabled={busy||!!live} onClick={()=>manage("start",r.id)}>Start driving · {r.minutes} min</button>}
-            <button disabled={busy} onClick={()=>manage("drop",r.id)}>Mark dropped off</button></>}
-        </div>)}
-        {tab === "Home" && preview && <>
-          <RouteMap entries={tomorrow.flatMap((s, i) => s.stops ? [{ ...s.stops, name: s.name, number: i + 1 }] : [])}/>
-          <h2 className="my-3 text-lg font-semibold">Tomorrow’s sessions ({tomorrow.length})</h2>
-          {!tomorrow.length && <p>No lessons tomorrow.</p>}
-          <ol className="divide-y">{tomorrow.map((s, i) =>
-            <li key={s.id} className="py-3 text-sm">
-              <strong>{i + 1}. {s.name}</strong> · {s.time} IST
-              <p>{s.stops?.label ?? "Pickup not set"}</p>
-            </li>)}</ol>
-        </>}
-        {tab === "Home" && !preview && <>
-          <RouteMap entries={rows.flatMap((s,i) => s.stops && status(s)!=="Absent" ? [{...s.stops, number:i+1, name:s.name}] : [])}/>
-          <div className="mt-2 mb-2 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Students</h2>
-            <button className="flex items-center gap-1 py-2 text-xs font-medium text-primary" onClick={()=>document.getElementById("sessions")?.scrollIntoView()}><Timer size={15}/> Sessions ({rows.length}) ↓</button>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            {rows.map((s, i) => (
-              <button key={s.id} onClick={() => open(i)}
-                className="relative flex min-h-[70px] w-[calc((100%-1rem)/3)] flex-col items-center justify-center gap-1 rounded-xl border bg-card px-1 pt-1 pb-6 shadow-xs hover:border-primary min-[390px]:flex-row min-[390px]:gap-2 min-[390px]:text-left">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{i+1}</span>
-                <span className="min-w-0"><strong className="block truncate text-sm font-semibold">{s.name}</strong>
-                  <span className="block text-[11px] text-muted-foreground">{s.time}</span></span>
-                <span className={"absolute inset-x-0 bottom-0 rounded-b-xl py-0.5 text-center text-[11px] font-medium " +
-                  (status(s) === "Waiting" ? "bg-amber-100 text-amber-900" : status(s) === "Driving" ? "bg-primary text-primary-foreground" :
-                   status(s) === "Picked up" ? "bg-emerald-100 text-emerald-900" : "bg-muted")}>{status(s)}</span>
-              </button>
-            ))}
-          </div>
-          <section id="sessions" className="mt-5 scroll-mt-3" aria-labelledby="schedule-title">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 id="schedule-title" className="text-lg font-semibold">Today’s sessions</h2>
-              {rows.length > 0 && <span className="text-xs text-muted-foreground">{remaining} min queued</span>}
+        {notice && !sheet && <p role="alert" className="mb-2 text-sm">{notice}</p>}
+        {tab === "Home" && <>
+          <div className="flex items-center justify-between">
+            <div role="group" aria-label="Day" className="flex rounded-full bg-muted p-[3px]">
+              {([["Today", rows.length, false], ["Tomorrow", tomorrow.length, true]] as const).map(([label, n, tomorrowTab]) =>
+                <button key={label} aria-pressed={preview === tomorrowTab} onClick={() => setPreview(tomorrowTab)}
+                  className={cn("flex h-[30px] items-center gap-1.5 rounded-full pr-1.5 pl-3 text-xs", preview === tomorrowTab ? "bg-card font-medium shadow-sm" : "text-ink-2")}>
+                  {label}
+                  <span className={cn("grid h-5 min-w-5 place-items-center rounded-full text-[10px]", preview === tomorrowTab ? "bg-accent-tint text-primary" : "bg-border")}>{n}</span>
+                </button>)}
             </div>
-            {!rows.length ? <p>No lessons today.</p> : <ol className="divide-y rounded-2xl border bg-card">
-              {rows.map((s, i) => (
-                <li key={s.id}>
-                  <button onClick={() => open(i)} className="flex w-full items-center gap-3 px-3 py-3 text-left text-sm hover:bg-primary/5">
-                    <span className="w-16 shrink-0 font-medium tabular-nums">{s.time}</span>
-                    <span className="min-w-0 flex-1">
-                      <strong className="block truncate font-semibold">{s.name}</strong>
-                      <span className="text-xs text-muted-foreground">{s.type} · {s.minutes} min</span>
-                    </span>
-                    <span className="text-xs font-medium text-primary">{status(s)}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>}
-          </section>
-        </>}
-        {tab==="Vehicle" && <FleetPanel fleet={fleet} blocked={false}/>}
-        {tab === "Profile" && <form action={logout} className="rounded-xl border bg-card p-5">
-          <strong>{profile.name}</strong><p>{profile.email}</p><button className="mt-5 font-medium text-primary">Sign out</button>
-        </form>}
-      </main>
-      <nav className="fixed z-10 inset-x-0 bottom-0 mx-auto flex max-w-md rounded-t-2xl border bg-card shadow-[0_-4px_20px_#0000000a] pb-[env(safe-area-inset-bottom)]">
-        {tabs.map(([name, Icon]) => <button key={name} aria-current={name === tab ? "page" : undefined}
-          onClick={() => { setTab(name); window.scrollTo(0,0); }} className="flex flex-1 flex-col items-center gap-1 py-2 text-xs font-medium text-muted-foreground aria-current:text-primary">
-          <span className={name === tab ? "rounded-full bg-primary/10 px-4 py-1" : "py-1"}><Icon size={21}/></span>{name}
-        </button>)}
-      </nav>
-      <dialog ref={dialog} aria-label="Student options" className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/40">
-        {current && <>
-          <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">{current.name}</h2>
-            <button aria-label="Close" onClick={() => dialog.current?.close()} className="p-2"><X size={20}/></button></div>
-          <p className="mb-4 text-sm">{current.type} · {current.time} · {minutes} min · {state}</p>
-          <div className="mb-2 grid gap-2 [&_button]:rounded-xl [&_button]:border [&_button]:p-3 [&_button]:font-medium">
-            {state === "Waiting" && <>
-              {!road ? <p>Scan an available vehicle in the Vehicle tab first.</p> : vehicle?.type !== current.vehicleType ?
-                <p>Choose a vehicle matching this course.</p> : <button disabled={busy} onClick={async()=>{
-                  setBusy(true);
-                  try {
-                    const sent = await notifyPickup(current.id,vehicle!.id);
-                    if (sent) dialog.current?.close();
-                    setNotice(sent ? "Arrival sent. Ask the student to scan the vehicle sticker." : "Check the assignment or pending invitation.");
-                  } finally { setBusy(false); }
-                }}>Notify student of arrival</button>}
-            </>}
-            {state === "Picked up" && <button disabled={!road||busy||!!live} onClick={() => change("Driving")}>
-              {live ? "Finish the active session first" : "Start driving · " + minutes + " min"}</button>}
-            {state === "Driving" && <button disabled={busy} onClick={() => change("Finished")}>End session</button>}
-            {(state === "Picked up" || state === "Finished") && <button onClick={() => change("Dropped off")}>Mark dropped off</button>}
+            <span className="text-xs text-muted-foreground">{date}{vehicle ? " · " + vehicle.name : ""}</span>
           </div>
-          {details && <div className="mb-3 rounded-xl bg-muted p-3 text-sm">
-            {current.stops && <p>Pickup · {current.stops.label}</p>}
-            <p>Vehicle · {vehicle?.reg ?? "Unassigned"}</p>
-            <p>Course vehicle · {current.vehicleType === "car" ? "Car" : "Two-wheeler"}</p>
-            <p>Status · {state}</p>
-          </div>}
-          <button className="w-full rounded-xl bg-primary p-3 text-primary-foreground" aria-expanded={details} onClick={() => setDetails(!details)}>{details ? "Hide details" : "Show details"}</button>
-          {(missing || state === "Waiting") && <button disabled={busy} className="mt-2 w-full rounded-xl border p-3" onClick={toggle}>{missing ? "Undo absence" : "Mark as absent"}</button>}
-          {notice && <p role="alert">{notice}</p>}
-          {error && <p role="alert">Couldn’t save attendance. Refresh and try again.</p>}
+
+          {!preview && live && <section className="mt-2.5 flex items-center gap-3 rounded-[22px] bg-foreground py-3 pr-3 pl-3.5 text-background">
+            <div className="grid size-[38px] place-items-center rounded-full bg-[#3fa574] text-xs font-semibold">{liveIndex >= 0 ? liveIndex + 1 : "•"}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{live.name} · Driving</div>
+              <div className="text-[11px] text-[#c4c4bd]"><Countdown start={live.driving!} minutes={live.minutes} /> left of {live.minutes} min</div>
+            </div>
+            <button disabled={busy} className={dark + " bg-background text-foreground"} onClick={() => manage("finish", live.id)}>End session</button>
+          </section>}
+
+          {!preview && attention.map(r => {
+            const n = rows.findIndex(s => s.id === r.id);
+            return <section key={r.id} className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-foreground py-3 pr-3 pl-3.5 text-background">
+              <div className="grid size-[38px] place-items-center rounded-full bg-white/15 text-xs font-semibold">{n >= 0 ? n + 1 : "•"}</div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{r.name}</div>
+                <div className="text-[11px] text-[#c4c4bd]">{!r.confirmed ? "Present in vehicle?" : r.finished ? "Session finished" : "Picked up"}</div>
+              </div>
+              {!r.confirmed ? <>
+                <button disabled={busy} className={dark + " bg-background text-foreground"} onClick={() => manage("confirm", r.id)}>Confirm pickup</button>
+                <button disabled={busy} className={dark + " bg-white/15"} onClick={() => manage("reject", r.id)}>Reject</button>
+              </> : <>
+                {!r.finished && <button disabled={busy || !!live} className={dark + " bg-background text-foreground"} onClick={() => manage("start", r.id)}>Start driving · {r.minutes} min</button>}
+                <button disabled={busy} className={dark + " bg-white/15"} onClick={() => manage("drop", r.id)}>Mark dropped off</button>
+              </>}
+            </section>;
+          })}
+
+          {!preview ? <>
+            <RouteCard data={map.today} stops={stops} next={nextPoint}
+              label={`Today’s route · ${active.length} stop${active.length === 1 ? "" : "s"}${minutes ? " · " + hoursMinutes(minutes) : ""}`} />
+            {!rows.length ? <p className="mt-3 text-center text-sm text-muted-foreground">No lessons today.</p> :
+              <ol className="mt-2.5 rounded-3xl border bg-card p-1.5">
+                {rows.map((s, i) => {
+                  const t = status(s);
+                  const body = <>
+                    <span className={cn("grid size-[26px] shrink-0 place-items-center rounded-full text-[11px] font-semibold",
+                      t === "Absent" ? "border-2 border-bad text-bad" : t === "Finished" ? "bg-primary text-primary-foreground" : t === "Driving" || t === "Picked up" ? "bg-foreground text-background" : "border-2 border-foreground")}>{i + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate font-medium", t === "Absent" && "text-muted-foreground line-through")}>{s.name}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
+                    </span>
+                    {t === "Finished" ? <Chip tone="ok">Finished</Chip> : t === "Driving" ? <Chip tone="dark">Driving</Chip> : t === "Absent" ? <Chip tone="bad">Absent</Chip>
+                      : t === "Picked up" ? <Chip tone="ok">Picked up</Chip> : t === "Confirm pickup" ? <Chip tone="warn">Boarding</Chip>
+                      : s.id === nextRow?.id ? <span className="flex h-7 items-center rounded-full bg-primary px-[11px] text-[11px] font-medium text-primary-foreground">Pick up</span>
+                      : <span className="text-[11px] text-muted-foreground">{t === "Waiting" ? "Waiting" : t}</span>}
+                  </>;
+                  const base = "flex min-h-[46px] w-full items-center gap-2.5 rounded-[18px] px-2 text-left text-[13px]";
+                  return <li key={s.id}>
+                    {t === "Confirm pickup" ? <div className={base}>{body}</div> :
+                      <button onClick={() => open(s.id)} className={cn(base, t === "Finished" && "opacity-60", (t === "Driving" || t === "Picked up") && "bg-background")}>{body}</button>}
+                  </li>;
+                })}
+              </ol>}
+          </> : <>
+            <RouteCard data={map.tomorrow} stops={tomorrowStops}
+              label={`Tomorrow’s route · ${tomorrow.length} stop${tomorrow.length === 1 ? "" : "s"}${tomorrowMinutes ? " · " + hoursMinutes(tomorrowMinutes) : ""}`} />
+            {!tomorrow.length ? <p className="mt-3 text-center text-sm text-muted-foreground">No lessons tomorrow.</p> :
+              <ol className="mt-2.5 rounded-3xl border bg-card p-1.5">
+                {tomorrow.map((s, i) => <li key={s.id} className="flex min-h-[46px] items-center gap-2.5 rounded-[18px] px-2 text-[13px]">
+                  <span className="grid size-[26px] shrink-0 place-items-center rounded-full border-2 border-foreground text-[11px] font-semibold">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{s.name}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
+                  </span>
+                </li>)}
+              </ol>}
+          </>}
         </>}
-      </dialog>
+        {tab === "Vehicle" && <FleetPanel fleet={fleet} blocked={false} papers={papers} />}
+      </main>
+      <TabBar active={tab} onSelect={t => { setTab(t); window.scrollTo(0, 0); }} />
+      {sheet && current && state && state !== "Confirm pickup" && <PickupSheet row={current} number={number} total={rows.length} state={state}
+        data={map.today} stops={stops} regNumber={vehicle?.reg}
+        road={!!road} matches={vehicle?.type === current.vehicleType} live={!!live} busy={busy}
+        rider={fleet.riders.some(r => r.id === current.id)} notice={notice} error={error}
+        onClose={() => setSheet(false)} onNotify={notify} onAbsent={toggle}
+        onCommand={cmd => void manage(cmd, current.id)} />}
     </div>
   );
 }
 
+function Chip({ tone, children }: { tone: "ok" | "dark" | "bad" | "warn"; children: React.ReactNode }) {
+  return <span className={cn("flex h-5 items-center rounded-full px-2 text-[10px] font-medium",
+    tone === "ok" && "bg-accent-tint text-primary", tone === "dark" && "bg-foreground text-background",
+    tone === "bad" && "bg-bad-tint text-bad", tone === "warn" && "bg-warn-tint text-warn")}>{children}</span>;
+}
 
-function Countdown({start,minutes}:{start:Date;minutes:number}) {
-  const [text,setText] = useState("Driving");
-  useEffect(()=>{
+function Countdown({ start, minutes }: { start: Date; minutes: number }) {
+  const [text, setText] = useState("--:--");
+  useEffect(() => {
     function tick() {
-      const left = Math.ceil((start.getTime()+minutes*60000-Date.now())/1000);
-      setText(left<=0?"Time’s up":Math.floor(left/60)+":"+String(left%60).padStart(2,"0"));
+      const left = Math.ceil((start.getTime() + minutes * 60000 - Date.now()) / 1000);
+      setText(left <= 0 ? "0:00" : Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"));
     }
     tick();
-    const id=setInterval(tick,1000);
-    return ()=>clearInterval(id);
-  },[start,minutes]);
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [start, minutes]);
   return <span className="tabular-nums">{text}</span>;
 }

@@ -4,9 +4,9 @@ import { Decision } from "./forms";
 export async function History({vehicle}:{vehicle?:string}) {
   const rows = await history(vehicle);
   return <section className="grid gap-3">
-    <h2 className="text-lg font-semibold">{vehicle?"Remarks and expenses":"Vehicle reports"}</h2>
+    <h2 className="text-sm font-semibold">{vehicle?"Remarks and expenses":"Vehicle reports"}</h2>
     {!rows.length && <p className="text-sm text-muted-foreground">No reports yet.</p>}
-    {rows.map(r=><article key={r.id} className="grid gap-2 rounded-2xl border bg-card p-4 text-sm">
+    {rows.map(r=><article key={r.id} className="grid gap-2 rounded-[24px] border bg-card p-4 text-sm">
       {!vehicle && <strong>{r.name} · {r.reg}</strong>}
       <div className="flex justify-between font-medium">{r.kind}{r.amount && <span>₹{(r.amount/100).toFixed(2)}</span>}</div>
       <p className="text-xs text-muted-foreground">{r.instructor} · {r.created.toLocaleDateString("en-IN")}</p>
