@@ -14,10 +14,11 @@ import { logout } from "@/app/login/actions";
 const tabs = [["Home", House], ["Vehicle", CarFront], ["Profile", CircleUserRound]] as const;
 type Lesson = { stops: Stops | null; id: string; name: string; vehicleType: string; type: string; status: string; minutes: number; time: string };
 
-export function Home({ profile, date, lessons, fleet, attendance }: {
+export function Home({ profile, date, tomorrow, lessons, fleet, attendance }: {
   profile: { name: string; email: string };
   date: string;
   lessons: Lesson[];
+  tomorrow: Pick<Lesson, "id" | "name" | "time" | "stops">[];
   fleet: Fleet;
   attendance: (id: string, absent: boolean) => Promise<boolean>;
 }) {
@@ -28,6 +29,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [preview, setPreview] = useState(false);
   const rows = lessons;
   const [notice,setNotice] = useState("");
   const vehicle = fleet.cars.find(c=>c.mine);
@@ -84,7 +86,10 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
       </header>
       <main>
         <div className="mb-2 flex items-center justify-between">
-          <h1 className="text-2xl font-semibold tracking-tight">{tab === "Home" ? "Today’s route" : tab}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{tab === "Home" ? (preview ? "Tomorrow’s route" : "Today’s route") : tab}</h1>
+          {tab === "Home" && <button className="rounded-full bg-muted px-3 py-2 text-sm font-medium" onClick={() => setPreview(!preview)}>
+            {preview ? "Today" : "Tomorrow"}
+          </button>}
           {tab==="Vehicle" && <VehicleScan disabled={!!vehicle}/>}
         </div>
         {notice && <p role="alert" className="mb-2 text-sm">{notice}</p>}
@@ -94,7 +99,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
             <span>Assigned vehicle</span>
             <b>{vehicle ? vehicle.name + " · " + vehicle.reg+" · "+vehicle.label : "Scan in Vehicle"}</b>
           </div>}
-        {fleet.riders.map(r=><div key={r.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm">
+        {!(tab === "Home" && preview) && fleet.riders.map(r=><div key={r.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm">
           <strong>{r.name}</strong>
           {!r.confirmed ? <><span>Present in vehicle?</span>
             <button disabled={busy} className="font-medium text-primary" onClick={()=>manage("confirm",r.id)}>Confirm pickup</button>
@@ -104,7 +109,17 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
           <>{!r.finished && <button disabled={busy||!!live} onClick={()=>manage("start",r.id)}>Start driving · {r.minutes} min</button>}
             <button disabled={busy} onClick={()=>manage("drop",r.id)}>Mark dropped off</button></>}
         </div>)}
-        {tab === "Home" && <>
+        {tab === "Home" && preview && <>
+          <RouteMap entries={tomorrow.flatMap((s, i) => s.stops ? [{ ...s.stops, name: s.name, number: i + 1 }] : [])}/>
+          <h2 className="my-3 text-lg font-semibold">Tomorrow’s sessions ({tomorrow.length})</h2>
+          {!tomorrow.length && <p>No lessons tomorrow.</p>}
+          <ol className="divide-y">{tomorrow.map((s, i) =>
+            <li key={s.id} className="py-3 text-sm">
+              <strong>{i + 1}. {s.name}</strong> · {s.time} IST
+              <p>{s.stops?.label ?? "Pickup not set"}</p>
+            </li>)}</ol>
+        </>}
+        {tab === "Home" && !preview && <>
           <RouteMap entries={rows.flatMap((s,i) => s.stops && status(s)!=="Absent" ? [{...s.stops, number:i+1, name:s.name}] : [])}/>
           <div className="mt-2 mb-2 flex items-center justify-between">
             <h2 className="text-lg font-semibold">Students</h2>

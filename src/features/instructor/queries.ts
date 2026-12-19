@@ -6,8 +6,12 @@ import { courses, enrollments, lessons, users } from "@/db/schema";
 
 /** The instructor's lessons for today (Pune time), earliest first. */
 export async function getTodaysLessons(instructorId: string) {
+  return getRouteLessons(instructorId, new Date());
+}
+
+export async function getRouteLessons(instructorId: string, date: Date) {
   const db = await getDb();
-  const { start, end } = schoolBounds();
+  const { start, end } = schoolBounds(date);
 
   return db
     .select({

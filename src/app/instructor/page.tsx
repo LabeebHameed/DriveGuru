@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { lessons, users, pickups } from "@/db/schema";
 import { requireRole } from "@/server/auth/session";
-import { getTodaysLessons } from "@/features/instructor/queries";
+import { schoolBounds } from "@/features/student/report";
+import { getRouteLessons, getTodaysLessons } from "@/features/instructor/queries";
 import { startTime } from "@/features/student/schedule";
 import { Home } from "./home";
 
@@ -29,8 +30,12 @@ export default async function InstructorPage() {
   const [profile] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, sub));
   if (!profile) throw new Error("Instructor profile unavailable");
   const fleet = await fleetFor(sub);
-  const today = await getTodaysLessons(sub);
-  return <Home profile={profile} fleet={fleet} date={new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })} attendance={attendance}
+  const now = new Date();
+  const today = await getRouteLessons(sub, now);
+  const upcoming = await getRouteLessons(sub, schoolBounds(now).end);
+  return <Home tomorrow={upcoming.filter(l => l.status === "scheduled").map(l => ({
+    id: l.id, name: l.student, stops: l.stops, time: startTime(l.startsAt),
+  }))} profile={profile} fleet={fleet} date={new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })} attendance={attendance}
     lessons={today.map(l => ({ id: l.id, stops:l.stops, name: l.student, time: startTime(l.startsAt), vehicleType: l.vehicleType,
       minutes: l.durationMinutes, type: l.lessonCount === null ? "Refresher" : "Regular", status: l.status }))} />;
 }
