@@ -40,6 +40,8 @@ export const lessons = pgTable("lessons", {
   instructorId: uuid("instructor_id").notNull().references(() => users.id),
   vehicleId: uuid("vehicle_id").references(() => vehicles.id),
   kind: lessonKindEnum("kind").notNull().default("course"),
+  /** The student/instructor apps' own pickup and drop pins for this lesson (see `pickups`). Routes use `pickupLat/Lng` instead. */
+  stops: jsonb("stops").$type<{label:string; pickup:[number,number]; drop:[number,number]}>(),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   durationMinutes: integer("duration_minutes").notNull(),
   status: lessonStatusEnum("status").notNull().default("scheduled"),
@@ -102,4 +104,14 @@ export const practiceTestBookings = pgTable("practice_test_bookings", {
   /** Set when the learner submits a result (POST /api/practice-tests). */
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The student/instructor apps' pickup flow for a lesson (confirm -> driving -> finished). Parallel to `routes` + `stopStatus`. */
+export const pickups = pgTable("pickups", {
+  lesson: uuid("lesson").primaryKey().references(() => lessons.id, { onDelete: "cascade" }),
+  vehicle: uuid("vehicle").notNull().references(() => vehicles.id, { onDelete: "cascade" }),
+  student: uuid("student").notNull().references(() => users.id).unique(),
+  confirmed: timestamp("confirmed", { withTimezone: true }),
+  driving: timestamp("driving", { withTimezone: true }),
+  finished: timestamp("finished", { withTimezone: true }),
 });

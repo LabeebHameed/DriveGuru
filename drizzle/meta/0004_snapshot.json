@@ -1,6 +1,6 @@
 {
-  "id": "c4534488-2a7f-448a-b850-d4f6e8f9d17a",
-  "prevId": "d8d9d906-8477-4c91-8017-38a95046ea87",
+  "id": "ea61b9b4-e0cc-48c0-9aca-c17f91d7dfb9",
+  "prevId": "d5de79c9-7a77-474e-84b9-646cbd88a517",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -608,6 +608,12 @@
           "notNull": true,
           "default": "'course'"
         },
+        "stops": {
+          "name": "stops",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "starts_at": {
           "name": "starts_at",
           "type": "timestamp with time zone",
@@ -645,6 +651,25 @@
           "type": "double precision",
           "primaryKey": false,
           "notNull": false
+        },
+        "route_id": {
+          "name": "route_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moved_from_route_id": {
+          "name": "moved_from_route_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs_rebooking": {
+          "name": "needs_rebooking",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "route_order": {
           "name": "route_order",
@@ -757,10 +782,133 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "lessons_route_id_routes_id_fk": {
+          "name": "lessons_route_id_routes_id_fk",
+          "tableFrom": "lessons",
+          "tableTo": "routes",
+          "columnsFrom": [
+            "route_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "lessons_moved_from_route_id_routes_id_fk": {
+          "name": "lessons_moved_from_route_id_routes_id_fk",
+          "tableFrom": "lessons",
+          "tableTo": "routes",
+          "columnsFrom": [
+            "moved_from_route_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pickups": {
+      "name": "pickups",
+      "schema": "",
+      "columns": {
+        "lesson": {
+          "name": "lesson",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "vehicle": {
+          "name": "vehicle",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student": {
+          "name": "student",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "driving": {
+          "name": "driving",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished": {
+          "name": "finished",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "pickups_lesson_lessons_id_fk": {
+          "name": "pickups_lesson_lessons_id_fk",
+          "tableFrom": "pickups",
+          "tableTo": "lessons",
+          "columnsFrom": [
+            "lesson"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pickups_vehicle_vehicles_id_fk": {
+          "name": "pickups_vehicle_vehicles_id_fk",
+          "tableFrom": "pickups",
+          "tableTo": "vehicles",
+          "columnsFrom": [
+            "vehicle"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pickups_student_users_id_fk": {
+          "name": "pickups_student_users_id_fk",
+          "tableFrom": "pickups",
+          "tableTo": "users",
+          "columnsFrom": [
+            "student"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "pickups_student_unique": {
+          "name": "pickups_student_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "student"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -879,6 +1027,103 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.routes": {
+      "name": "routes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shift": {
+          "name": "shift",
+          "type": "route_shift",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vehicle_id": {
+          "name": "vehicle_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "planned_instructor_id": {
+          "name": "planned_instructor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "route_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'planned'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "routes_vehicle_id_vehicles_id_fk": {
+          "name": "routes_vehicle_id_vehicles_id_fk",
+          "tableFrom": "routes",
+          "tableTo": "vehicles",
+          "columnsFrom": [
+            "vehicle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "routes_planned_instructor_id_users_id_fk": {
+          "name": "routes_planned_instructor_id_users_id_fk",
+          "tableFrom": "routes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "planned_instructor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "routes_vehicle_date_shift_uq": {
+          "name": "routes_vehicle_date_shift_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "vehicle_id",
+            "date",
+            "shift"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1134,6 +1379,114 @@
           "tableTo": "vehicles",
           "columnsFrom": [
             "vehicle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.vehicle_reports": {
+      "name": "vehicle_reports",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "vehicle": {
+          "name": "vehicle",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author": {
+          "name": "author",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created": {
+          "name": "created",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_paise": {
+          "name": "amount_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receipt": {
+          "name": "receipt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bill": {
+          "name": "bill",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repair": {
+          "name": "repair",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "vehicle_reports_vehicle_vehicles_id_fk": {
+          "name": "vehicle_reports_vehicle_vehicles_id_fk",
+          "tableFrom": "vehicle_reports",
+          "tableTo": "vehicles",
+          "columnsFrom": [
+            "vehicle"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "vehicle_reports_author_users_id_fk": {
+          "name": "vehicle_reports_author_users_id_fk",
+          "tableFrom": "vehicle_reports",
+          "tableTo": "users",
+          "columnsFrom": [
+            "author"
           ],
           "columnsTo": [
             "id"
@@ -1471,6 +1824,50 @@
           "primaryKey": false,
           "notNull": true
         },
+        "registration_until": {
+          "name": "registration_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "insurance_until": {
+          "name": "insurance_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pollution_until": {
+          "name": "pollution_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qr": {
+          "name": "qr",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "instructor": {
+          "name": "instructor",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assigned": {
+          "name": "assigned",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "capacity": {
+          "name": "capacity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "reg_number": {
           "name": "reg_number",
           "type": "text",
@@ -1538,6 +1935,19 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "vehicles_instructor_users_id_fk": {
+          "name": "vehicles_instructor_users_id_fk",
+          "tableFrom": "vehicles",
+          "tableTo": "users",
+          "columnsFrom": [
+            "instructor"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "vehicles_contact_user_id_users_id_fk": {
           "name": "vehicles_contact_user_id_users_id_fk",
           "tableFrom": "vehicles",
@@ -1554,6 +1964,20 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
+        "vehicles_qr_unique": {
+          "name": "vehicles_qr_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "qr"
+          ]
+        },
+        "vehicles_instructor_unique": {
+          "name": "vehicles_instructor_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "instructor"
+          ]
+        },
         "vehicles_reg_number_unique": {
           "name": "vehicles_reg_number_unique",
           "nullsNotDistinct": false,
@@ -2524,6 +2948,24 @@
         "completed",
         "cancelled",
         "no_show"
+      ]
+    },
+    "public.route_shift": {
+      "name": "route_shift",
+      "schema": "public",
+      "values": [
+        "morning",
+        "evening"
+      ]
+    },
+    "public.route_status": {
+      "name": "route_status",
+      "schema": "public",
+      "values": [
+        "planned",
+        "active",
+        "finished",
+        "cancelled"
       ]
     },
     "public.stop_status": {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import nextEnv from "@next/env";
 import { hashPassword } from "@/server/auth/password";
 import { computeInvoice, invoiceStatus, type Line } from "@/server/billing/gst";
@@ -28,9 +29,11 @@ import {
   licenceCases,
   notifications,
   payments,
+  pickups,
   practiceTests,
   practiceTestBookings,
   reportShares,
+  reports,
   routes,
   studentDocuments,
   users,
@@ -144,6 +147,8 @@ const db = await getDb();
 // ---------------------------------------------------------------------------
 // Clear everything (children first), then insert.
 // ---------------------------------------------------------------------------
+await db.delete(pickups);
+await db.delete(reports);
 await db.delete(vehiclePositions);
 await db.delete(vehicleAssignments);
 await db.delete(reportShares);
@@ -263,7 +268,15 @@ const vehicleRows = VEH.map((v, i) => ({
   nextServiceDueOn: i === 2 ? dstr(5) : dstr(rint(25, 70)),
   contactUserId: adminId,
   qrSecret: newQrSecret(),
+  // Columns of the student / instructor apps (kept in step with ours): a car seats the instructor and 4 learners' turns on a route, a scooter 1.
+  qr: randomUUID(),
+  capacity: v.type === "car" ? 4 : 1,
 }));
+for (const r of vehicleRows as Record<string, unknown>[]) {
+  r.insuranceUntil = r.insuranceExpiresOn;
+  r.pollutionUntil = r.pucExpiresOn;
+  r.registrationUntil = r.fitnessExpiresOn ?? r.insuranceExpiresOn;
+}
 await insertAll(vehicles, vehicleRows);
 await insertAll(vehicleServices, serviceRows);
 await insertAll(fuelLogs, fuelRows);
@@ -1108,13 +1121,24 @@ for (const l of lessonRows) {
 // ---------------------------------------------------------------------------
 // Lessons, notes, fines
 // ---------------------------------------------------------------------------
+/** The student/instructor apps' stop for a routed lesson: pickup = drop = the learner's pin ([lng, lat]), labelled with the locality. */
+const stopsOf = (l: LessonRow) => ({
+  label: AREA_NAMES.find((a) => (l.pickupAddress ?? "").includes(a)) ?? l.pickupAddress ?? "Pickup",
+  pickup: [l.pickupLng!, l.pickupLat!] as [number, number],
+  drop: [l.pickupLng!, l.pickupLat!] as [number, number],
+});
 await insertAll(lessons, lessonRows.map((l) => ({
   id: l.id, enrollmentId: l.enrollmentId, leadId: l.leadId, instructorId: l.instructorId, vehicleId: l.vehicleId, kind: l.kind, startsAt: l.startsAt,
   durationMinutes: l.durationMinutes, status: l.status, pickupAddress: l.pickupAddress, pickupLat: l.pickupLat, pickupLng: l.pickupLng, routeId: l.routeId,
+  stops: l.routeId && l.pickupLat !== null ? stopsOf(l) : null,
   stopStatus: l.stopStatus, boardedAt: l.boardedAt, driveStartedAt: l.driveStartedAt, driveEndedAt: l.driveEndedAt, droppedAt: l.droppedAt, priceInr: l.priceInr, cancelledAt: l.cancelledAt, lateCancel: l.lateCancel, createdAt: l.createdAt,
 })));
 await insertAll(lessonNotes, noteRows.map((n) => ({ id: id(), ...n })));
 await insertAll(vehicleAssignments, assignmentRows);
+// The instructor app's "car I have out" columns mirror the open assignments.
+for (const a of assignmentRows.filter((r) => r.endedAt === null)) {
+  await db.update(vehicles).set({ instructor: a.instructorId as string, assigned: a.startedAt as Date }).where(eq(vehicles.id, a.vehicleId as string));
+}
 await insertAll(vehiclePositions, positionRows);
 
 const yasin = byName("Yasin Khan");
@@ -1170,6 +1194,59 @@ await insertAll(reportShares, [
   { id: id(), token: "demo-today-share", range: "today", createdById: adminId, expiresAt: at(7, 12) },
   { id: id(), token: "demo-week-share", range: "week", createdById: adminId, expiresAt: at(7, 12) },
 ]);
+
+// ---------------------------------------------------------------------------
+// Demo logins of the student / instructor apps (PR #1's demo-students.ts and demo-refresher.ts), on Kodungallur data.
+// An email that already exists above is left alone (neha.student and rohan.student are scenario learners here).
+// ---------------------------------------------------------------------------
+{
+  const clId = COURSES.CL.id;
+  const demoLearners: [string, string][] = [
+    ["Anu Rao", ""], ["Arjun Shah", "Sringapuram"], ["Neha Patil", "Kodungallur town"], ["Kabir Joshi", "Lokamaleswaram"], ["Meera Nair", "Methala"],
+    ["Rohan Das", "Kottappuram"], ["Sara Khan", "Pullut"], ["Aditya Roy", "Edavilangu"], ["Isha Jain", "Eriyad"], ["Vivek Menon", "Azhikode"],
+  ];
+  const existing = new Set((await db.select({ email: users.email }).from(users)).map((u) => u.email));
+  const added: unknown[] = [];
+  let slot = 0;
+  for (const [name, area] of demoLearners) {
+    const email = `${name.split(" ")[0]!.toLowerCase()}.student@driveguru.test`;
+    if (existing.has(email)) continue;
+    const a = area ? AREAS[area]! : null;
+    const pin = a ? inArea({ lat: a.lat + (slot % 3) * 0.0012, lng: a.lng + (slot % 4) * 0.0010 }, `${name} (demo)`) : null;
+    const [u] = await db.insert(users).values({ name, email, role: "student", passwordHash, phone: phone(300 + slot) }).returning();
+    const [e] = await db.insert(enrollments).values({
+      studentId: u!.id, courseId: clId, instructorId: ins[1]!.id,
+      pickupAddress: pin ? `${area}, Kodungallur` : null, pickupLat: pin?.lat ?? null, pickupLng: pin?.lng ?? null,
+    }).returning();
+    // Tomorrow, on Sam's evening shift, in the first free quarter hour from 14:00.
+    const start = place({ ins: 1, veh: null, who: email, day: 1, h: 14 + slot * 0.75, dur: 45 });
+    if (start) {
+      const [l] = await db.insert(lessons).values({
+        enrollmentId: e!.id, instructorId: ins[1]!.id, durationMinutes: 45, startsAt: start,
+        pickupAddress: pin ? `${area}, Kodungallur` : null, pickupLat: pin?.lat ?? null, pickupLng: pin?.lng ?? null,
+        stops: pin ? { label: area, pickup: [pin.lng, pin.lat], drop: [pin.lng, pin.lat] } : null,
+      }).returning();
+      added.push({ ...l, vehIdx: null, studentKey: u!.id });
+    }
+    slot++;
+  }
+  // Riya: a pay-per-lesson refresher learner with one lesson tomorrow with Dawn.
+  if (!existing.has("refresher.student@driveguru.test")) {
+    const [u] = await db.insert(users).values({ name: "Riya", email: "refresher.student@driveguru.test", role: "student", passwordHash, phone: phone(399) }).returning();
+    const a = AREAS["Kodungallur town"]!;
+    const pin = inArea({ lat: a.lat, lng: a.lng }, "Riya (demo)");
+    const [e] = await db.insert(enrollments).values({ studentId: u!.id, courseId: COURSES.RF.id, instructorId: ins[0]!.id, pickupAddress: "Kodungallur town", pickupLat: pin.lat, pickupLng: pin.lng }).returning();
+    const start = place({ ins: 0, veh: null, who: "riya", day: 1, h: 9, dur: 60 });
+    if (start) {
+      const [l] = await db.insert(lessons).values({
+        enrollmentId: e!.id, instructorId: ins[0]!.id, durationMinutes: 60, startsAt: start, kind: "refresher",
+        pickupAddress: "Kodungallur town", pickupLat: pin.lat, pickupLng: pin.lng, stops: { label: "Kodungallur town", pickup: [pin.lng, pin.lat], drop: [pin.lng, pin.lat] },
+      }).returning();
+      added.push({ ...l, vehIdx: null, studentKey: u!.id });
+    }
+  }
+  lessonRows.push(...(added as LessonRow[]));
+}
 
 // ---------------------------------------------------------------------------
 // Self-check the schedule before finishing.

@@ -1,5 +1,6 @@
-import { boolean, doublePrecision, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, doublePrecision, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { vehicleTypeEnum } from "./enums";
 import { users } from "./users";
 
@@ -10,6 +11,13 @@ export const vehicles = pgTable("vehicles", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   type: vehicleTypeEnum("type").notNull(),
+  registrationUntil: date("registration_until"),
+  insuranceUntil: date("insurance_until"),
+  pollutionUntil: date("pollution_until"),
+  qr: uuid("qr").defaultRandom().notNull().unique(),
+  instructor: uuid("instructor").references(() => users.id).unique(),
+  assigned: timestamp("assigned", { withTimezone: true }),
+  capacity: integer("capacity").notNull().default(1),
   regNumber: text("reg_number").notNull().unique(),
   status: vehicleStatusEnum("status").notNull().default("available"),
   dualControl: boolean("dual_control").notNull().default(false),
@@ -22,7 +30,8 @@ export const vehicles = pgTable("vehicles", {
   /** Who gets breakdown alerts first (fleet manager / admin). */
   contactUserId: uuid("contact_user_id").references(() => users.id),
   /** Random 32 bytes (hex). Part of the QR signature: rotating it kills printed stickers. */
-  qrSecret: text("qr_secret").notNull(),
+  // Rows inserted without one (the student/instructor apps' tests and demo fleet) get a fresh secret from the app side.
+  qrSecret: text("qr_secret").notNull().$defaultFn(() => randomBytes(32).toString("hex")),
 });
 
 export const vehicleServices = pgTable("vehicle_services", {
@@ -102,3 +111,17 @@ export const vehiclePositions = pgTable(
   },
   (t) => [index("vehicle_positions_vehicle_recorded").on(t.vehicleId, t.recordedAt.desc())],
 );
+
+export const reports = pgTable("vehicle_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  vehicle: uuid("vehicle").notNull().references(() => vehicles.id, {onDelete:"cascade"}),
+  author: uuid("author").notNull().references(() => users.id),
+  created: timestamp("created", {withTimezone:true}).defaultNow().notNull(),
+  kind: text("kind").notNull(),
+  note: text("note").notNull(),
+  amount: integer("amount_paise"),
+  receipt: text("receipt"),
+  mime: text("mime"),
+  bill: text("bill"),
+  repair: text("repair"),
+});

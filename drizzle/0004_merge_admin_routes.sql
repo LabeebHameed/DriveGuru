@@ -1,6 +1,9 @@
 CREATE TYPE "public"."gender" AS ENUM('female', 'male', 'other');--> statement-breakpoint
 CREATE TYPE "public"."shift" AS ENUM('morning', 'evening', 'both');--> statement-breakpoint
 CREATE TYPE "public"."lesson_kind" AS ENUM('trial', 'course', 'extra', 'refresher', 'simulator', 'theory', 'test_day');--> statement-breakpoint
+CREATE TYPE "public"."route_shift" AS ENUM('morning', 'evening');--> statement-breakpoint
+CREATE TYPE "public"."route_status" AS ENUM('planned', 'active', 'finished', 'cancelled');--> statement-breakpoint
+CREATE TYPE "public"."stop_status" AS ENUM('pending', 'en_route', 'boarded', 'driving', 'driven', 'done', 'skipped');--> statement-breakpoint
 CREATE TYPE "public"."fine_status" AS ENUM('unpaid', 'paid', 'recovered');--> statement-breakpoint
 CREATE TYPE "public"."lead_source" AS ENUM('call', 'walk_in', 'whatsapp', 'website', 'referral');--> statement-breakpoint
 CREATE TYPE "public"."lead_status" AS ENUM('new', 'contacted', 'trial_booked', 'converted', 'lost');--> statement-breakpoint
@@ -31,12 +34,31 @@ CREATE TABLE "lesson_notes" (
 	CONSTRAINT "lesson_notes_lesson_id_unique" UNIQUE("lesson_id")
 );
 --> statement-breakpoint
+CREATE TABLE "practice_test_bookings" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"student_id" uuid NOT NULL,
+	"scheduled_for" timestamp with time zone NOT NULL,
+	"completed_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "practice_tests" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"student_id" uuid NOT NULL,
 	"score" integer NOT NULL,
 	"total" integer NOT NULL,
 	"taken_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "routes" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"date" text NOT NULL,
+	"shift" "route_shift" NOT NULL,
+	"vehicle_id" uuid NOT NULL,
+	"planned_instructor_id" uuid,
+	"status" "route_status" DEFAULT 'planned' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "routes_vehicle_date_shift_uq" UNIQUE("vehicle_id","date","shift")
 );
 --> statement-breakpoint
 CREATE TABLE "breakdowns" (
@@ -71,6 +93,28 @@ CREATE TABLE "fuel_logs" (
 	"odometer_km" integer
 );
 --> statement-breakpoint
+CREATE TABLE "vehicle_assignments" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"vehicle_id" uuid NOT NULL,
+	"instructor_id" uuid NOT NULL,
+	"started_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"ended_at" timestamp with time zone,
+	"start_odometer_km" integer,
+	"end_odometer_km" integer
+);
+--> statement-breakpoint
+CREATE TABLE "vehicle_positions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"assignment_id" uuid NOT NULL,
+	"vehicle_id" uuid NOT NULL,
+	"lat" double precision NOT NULL,
+	"lng" double precision NOT NULL,
+	"speed_kmh" double precision,
+	"heading" double precision,
+	"accuracy_m" double precision,
+	"recorded_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "vehicle_services" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"vehicle_id" uuid NOT NULL,
@@ -90,6 +134,9 @@ CREATE TABLE "leads" (
 	"course_id" uuid,
 	"has_learner_licence" boolean DEFAULT false NOT NULL,
 	"pickup_address" text,
+	"pickup_lat" double precision,
+	"pickup_lng" double precision,
+	"outside_area_override" boolean DEFAULT false NOT NULL,
 	"preferred_time" text,
 	"wants_female_instructor" boolean DEFAULT false NOT NULL,
 	"notes" text,
@@ -199,6 +246,8 @@ CREATE TABLE "report_shares" (
 ALTER TABLE "lessons" ALTER COLUMN "enrollment_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "gender" "gender";--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "address" text;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "home_lat" double precision;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "home_lng" double precision;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "date_of_birth" text;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "shift" "shift";--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "hourly_rate_inr" integer;--> statement-breakpoint
@@ -217,6 +266,9 @@ ALTER TABLE "courses" ADD COLUMN "active" boolean DEFAULT true NOT NULL;--> stat
 ALTER TABLE "enrollments" ADD COLUMN "instructor_id" uuid;--> statement-breakpoint
 ALTER TABLE "enrollments" ADD COLUMN "vehicle_id" uuid;--> statement-breakpoint
 ALTER TABLE "enrollments" ADD COLUMN "pickup_address" text;--> statement-breakpoint
+ALTER TABLE "enrollments" ADD COLUMN "pickup_lat" double precision;--> statement-breakpoint
+ALTER TABLE "enrollments" ADD COLUMN "pickup_lng" double precision;--> statement-breakpoint
+ALTER TABLE "enrollments" ADD COLUMN "outside_area_override" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "enrollments" ADD COLUMN "preferred_time" text;--> statement-breakpoint
 ALTER TABLE "enrollments" ADD COLUMN "wants_female_instructor" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "enrollments" ADD COLUMN "signed_name" text;--> statement-breakpoint
@@ -225,6 +277,17 @@ ALTER TABLE "lessons" ADD COLUMN "lead_id" uuid;--> statement-breakpoint
 ALTER TABLE "lessons" ADD COLUMN "vehicle_id" uuid;--> statement-breakpoint
 ALTER TABLE "lessons" ADD COLUMN "kind" "lesson_kind" DEFAULT 'course' NOT NULL;--> statement-breakpoint
 ALTER TABLE "lessons" ADD COLUMN "pickup_address" text;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "pickup_lat" double precision;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "pickup_lng" double precision;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "route_id" uuid;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "moved_from_route_id" uuid;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "needs_rebooking" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "route_order" integer;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "stop_status" "stop_status" DEFAULT 'pending' NOT NULL;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "boarded_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "drive_started_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "drive_ended_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "lessons" ADD COLUMN "dropped_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "lessons" ADD COLUMN "price_inr" integer;--> statement-breakpoint
 ALTER TABLE "lessons" ADD COLUMN "cancelled_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "lessons" ADD COLUMN "late_cancel" boolean DEFAULT false NOT NULL;--> statement-breakpoint
@@ -237,16 +300,26 @@ ALTER TABLE "vehicles" ADD COLUMN "puc_expires_on" text;--> statement-breakpoint
 ALTER TABLE "vehicles" ADD COLUMN "fitness_expires_on" text;--> statement-breakpoint
 ALTER TABLE "vehicles" ADD COLUMN "next_service_due_on" text;--> statement-breakpoint
 ALTER TABLE "vehicles" ADD COLUMN "contact_user_id" uuid;--> statement-breakpoint
+ALTER TABLE "vehicles" ADD COLUMN "qr_secret" text;--> statement-breakpoint
+UPDATE "vehicles" SET "qr_secret" = md5(random()::text || id::text) || md5(clock_timestamp()::text || random()::text);--> statement-breakpoint
+ALTER TABLE "vehicles" ALTER COLUMN "qr_secret" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "instructor_leave" ADD CONSTRAINT "instructor_leave_instructor_id_users_id_fk" FOREIGN KEY ("instructor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lesson_notes" ADD CONSTRAINT "lesson_notes_lesson_id_lessons_id_fk" FOREIGN KEY ("lesson_id") REFERENCES "public"."lessons"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lesson_notes" ADD CONSTRAINT "lesson_notes_instructor_id_users_id_fk" FOREIGN KEY ("instructor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "practice_test_bookings" ADD CONSTRAINT "practice_test_bookings_student_id_users_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "practice_tests" ADD CONSTRAINT "practice_tests_student_id_users_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "routes" ADD CONSTRAINT "routes_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "routes" ADD CONSTRAINT "routes_planned_instructor_id_users_id_fk" FOREIGN KEY ("planned_instructor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "breakdowns" ADD CONSTRAINT "breakdowns_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "breakdowns" ADD CONSTRAINT "breakdowns_reported_by_id_users_id_fk" FOREIGN KEY ("reported_by_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "fines" ADD CONSTRAINT "fines_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "fines" ADD CONSTRAINT "fines_instructor_id_users_id_fk" FOREIGN KEY ("instructor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "fines" ADD CONSTRAINT "fines_student_id_users_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "fuel_logs" ADD CONSTRAINT "fuel_logs_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "vehicle_assignments" ADD CONSTRAINT "vehicle_assignments_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "vehicle_assignments" ADD CONSTRAINT "vehicle_assignments_instructor_id_users_id_fk" FOREIGN KEY ("instructor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "vehicle_positions" ADD CONSTRAINT "vehicle_positions_assignment_id_vehicle_assignments_id_fk" FOREIGN KEY ("assignment_id") REFERENCES "public"."vehicle_assignments"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "vehicle_positions" ADD CONSTRAINT "vehicle_positions_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "vehicle_services" ADD CONSTRAINT "vehicle_services_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "leads" ADD CONSTRAINT "leads_course_id_courses_id_fk" FOREIGN KEY ("course_id") REFERENCES "public"."courses"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "leads" ADD CONSTRAINT "leads_student_id_users_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -261,7 +334,12 @@ ALTER TABLE "payments" ADD CONSTRAINT "payments_invoice_id_invoices_id_fk" FOREI
 ALTER TABLE "payments" ADD CONSTRAINT "payments_student_id_users_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "report_shares" ADD CONSTRAINT "report_shares_created_by_id_users_id_fk" FOREIGN KEY ("created_by_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "vehicle_assignments_open_vehicle" ON "vehicle_assignments" USING btree ("vehicle_id") WHERE "vehicle_assignments"."ended_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "vehicle_assignments_open_instructor" ON "vehicle_assignments" USING btree ("instructor_id") WHERE "vehicle_assignments"."ended_at" is null;--> statement-breakpoint
+CREATE INDEX "vehicle_positions_vehicle_recorded" ON "vehicle_positions" USING btree ("vehicle_id","recorded_at" DESC NULLS LAST);--> statement-breakpoint
 ALTER TABLE "enrollments" ADD CONSTRAINT "enrollments_instructor_id_users_id_fk" FOREIGN KEY ("instructor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "enrollments" ADD CONSTRAINT "enrollments_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lessons" ADD CONSTRAINT "lessons_vehicle_id_vehicles_id_fk" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "lessons" ADD CONSTRAINT "lessons_route_id_routes_id_fk" FOREIGN KEY ("route_id") REFERENCES "public"."routes"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "lessons" ADD CONSTRAINT "lessons_moved_from_route_id_routes_id_fk" FOREIGN KEY ("moved_from_route_id") REFERENCES "public"."routes"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_contact_user_id_users_id_fk" FOREIGN KEY ("contact_user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;

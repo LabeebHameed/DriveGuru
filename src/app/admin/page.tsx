@@ -10,6 +10,7 @@ import { getMetrics } from "@/features/admin/reports/metrics";
 import { parseRange, RANGES, RANGE_LABEL } from "@/features/admin/reports/range";
 import { ReportView } from "@/features/admin/reports/report-view";
 import { pick } from "@/features/admin/list";
+import { VehicleReports } from "@/features/admin/fleet/vehicle-reports";
 import { Empty, FilterChips, Section, StatCard } from "@/features/admin/ui";
 import { formatDate, formatInr, formatTime, formatYmd } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
@@ -115,6 +116,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </Section>
           </div>
         </div>
+
+        <Section title="Vehicle bills and repairs" actions={<Link href="/admin/vehicles" className="text-xs text-muted-foreground underline-offset-4 hover:underline">Vehicles</Link>}>
+          <VehicleReports />
+        </Section>
 
         <div id="reports" className="scroll-mt-20">
           <Section
