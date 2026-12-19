@@ -101,3 +101,9 @@ export async function getVehicleDetail(id: string) {
     ]),
   };
 }
+
+/** Admins and instructors who can be a vehicle's breakdown contact. */
+export async function listVehicleStaff() {
+  const db = await getDb();
+  return db.select({ id: users.id, name: users.name, role: users.role }).from(users).where(and(eq(users.active, true), inArray(users.role, ["admin", "instructor"]))).orderBy(asc(users.name));
+}
