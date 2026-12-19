@@ -49,7 +49,7 @@ export default async function InstructorsPage({ searchParams }: { searchParams: 
           <Plus/> Add instructor
         </Link>
       }>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3.5">
         <Summary columns={3}>
           <StatCard icon={Users} label="Active instructors" value={active.length} hint={`${all.length} instructors in total`} />
           <StatCard icon={CalendarOff} label="On leave today" value={onLeaveToday.length} hint={onLeaveToday.length ? onLeaveToday.map((l) => l.instructorName).join(", ") : "Everyone is in"} />

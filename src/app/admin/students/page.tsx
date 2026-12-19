@@ -1,21 +1,25 @@
-import { GraduationCap, Wallet, IdCard } from "lucide-react";
+import { EnquiryViews } from "@/features/admin/enquiries/enquiry-views";
+import { buttonVariants } from "@/components/ui/button";
+import { GraduationCap, Wallet, IdCard, Plus } from "lucide-react";
 import Link from "next/link";
 import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AdminShell } from "@/components/shell/admin-shell";
-import { SOURCE_LABELS, STATUS_LABELS, VEHICLE_LABELS, isOpen } from "@/features/admin/enquiries/logic";
-import { followUpsDue, listLeads } from "@/features/admin/enquiries/queries";
+import { isOpen } from "@/features/admin/enquiries/logic";
+import { listLeads } from "@/features/admin/enquiries/queries";
 import { first, Notice } from "@/features/admin/fleet/ui";
 import { getLicenceBoard } from "@/features/admin/licence/queries";
 import { matchesSearch, pick } from "@/features/admin/list";
 import { STAGE_LABELS, STUDENT_VIEW_LABELS, inStudentView, parseStudentView, type StudentView } from "@/features/admin/students/logic";
 import { listStudents } from "@/features/admin/students/queries";
 import { AddMenu, Summary, Empty, FilterChips, ROW, RowLink, SearchForm, StatCard, Table, Toolbar } from "@/features/admin/ui";
-import { formatInr, formatYmd } from "@/lib/format";
+import { formatInr } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
 import { ymd } from "@/server/scheduling/rules";
 
-export const metadata = { title: "Students" };
+export async function generateMetadata({ searchParams }: PageProps<"/admin/students">) {
+  return { title: parseStudentView(pick((await searchParams).status)) === "enquiries" ? "Enquiries" : "Students" };
+}
 export const dynamic = "force-dynamic";
 
 const CHIP_ORDER: StudentView[] = ["enquiries", "active", "completed", "dues", "all"];
@@ -26,7 +30,27 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const q = pick(sp.q);
   const view = parseStudentView(pick(sp.status));
 
-  const [students, leads, due, board] = await Promise.all([listStudents(), listLeads({}), followUpsDue(ymd(new Date())), getLicenceBoard()]);
+  const hrefFor = (v: string) => `/admin/students?status=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const tabs = <FilterChips options={CHIP_ORDER.map(value => ({ value, label: STUDENT_VIEW_LABELS[value] }))} active={view} hrefFor={hrefFor}/>;
+
+  if (view === "enquiries") {
+    const leads = await listLeads({});
+    return (
+      <AdminShell title="Enquiries" actions={
+        <Link href="/admin/students/enquiries/new" className={buttonVariants()}>
+          <Plus data-icon="inline-start"/> New enquiry
+        </Link>
+      }>
+        <div className="flex min-w-0 flex-col gap-3">
+          <Notice error={first(sp.error)}/>
+          {tabs}
+          <EnquiryViews leads={leads} params={sp} today={ymd(new Date())}/>
+        </div>
+      </AdminShell>
+    );
+  }
+
+  const [students, leads, board] = await Promise.all([listStudents(), listLeads({}), getLicenceBoard()]);
 
   // Overview numbers always describe the whole school, whatever the table below is filtered to.
   const activeCount = students.filter((r) => r.state === "active").length;
@@ -39,10 +63,6 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const rows = students
     .filter((r) => inStudentView(view, r) && matchesSearch(q, r.student.name, r.student.phone, r.student.email))
     .sort((a, b) => (view === "dues" ? b.balanceInr - a.balanceInr : 0));
-  const leadRows = leads.filter((l) => l.lead.status !== "converted" && matchesSearch(q, l.lead.name, l.lead.phone, l.lead.email));
-
-  const hrefFor = (v: string) => `/admin/students?status=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
-
   return (
     <AdminShell title="Students" actions={
         <AddMenu
@@ -53,7 +73,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           ]}
         />
       }>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3.5">
         <Notice error={first(sp.error)} />
 
         <Summary columns={3}>
@@ -62,62 +82,11 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <StatCard icon={IdCard} label="Licences expiring (30d)" value={expiring} hint={<> {testsSoon} tests this week</>} />
         </Summary>
 
-        <Toolbar actions={<SearchForm q={q} placeholder={view === "enquiries" ? "Search enquiries" : "Search students"} keep={{ status: view === "active" ? undefined : view }} />}>
-          <FilterChips options={CHIP_ORDER.map((v) => ({ value: v, label: STUDENT_VIEW_LABELS[v] }))} active={view} hrefFor={hrefFor} />
+        <Toolbar actions={<SearchForm q={q} placeholder="Search students" keep={{ status: view === "active" ? undefined : view }} />}>
+          {tabs}
         </Toolbar>
 
-        {view === "enquiries" ? (
-          <>
-            {due.length ? (
-              <div className="flex max-h-72 flex-col gap-3 overflow-auto rounded-2xl border bg-card p-5">
-                <div className="text-[17px] font-semibold tracking-tight">Follow-ups due ({due.length})</div>
-                {due.map(({ lead, bucket }) => (
-                  <div key={lead.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <Link href={`/admin/students/enquiries/${lead.id}`} className="font-medium underline-offset-4 hover:underline">
-                      {lead.name} <span className="font-normal text-muted-foreground">{lead.phone}</span>
-                    </Link>
-                    <span className="flex items-center gap-2">
-                      <Badge variant={bucket === "overdue" ? "destructive" : "secondary"}>{bucket === "overdue" ? "Overdue" : "Today"}</Badge>
-                      <span className="text-muted-foreground">{formatYmd(lead.followUpOn)}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {leadRows.length ? (
-              <Table className="directory">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>Source</th>
-                    <th>Interest</th>
-                    <th>Status</th>
-                    <th>Follow up</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {leadRows.map(({ lead, courseName }) => (
-                    <tr key={lead.id} className={ROW}>
-                      <td data-label="Name">
-                        <RowLink href={`/admin/students/enquiries/${lead.id}`}>{lead.name}</RowLink>
-                      </td>
-                      <td data-label="Phone">{lead.phone}</td>
-                      <td data-label="Source">{SOURCE_LABELS[lead.source]}</td>
-                      <td data-label="Interest">{courseName ?? (lead.vehicleType ? VEHICLE_LABELS[lead.vehicleType] : "—")}</td>
-                      <td data-label="Status">
-                        <Badge variant={lead.status === "lost" ? "outline" : "secondary"}>{STATUS_LABELS[lead.status]}</Badge>
-                      </td>
-                      <td data-label="Follow up">{formatYmd(lead.followUpOn)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            ) : (
-              <Empty>{q ? "No enquiries match your search." : "No enquiries yet."}</Empty>
-            )}
-          </>
-        ) : rows.length ? (
+        {rows.length ? (
           <Table className="directory">
             <thead>
               <tr>
@@ -144,12 +113,12 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                     {r.documents.complete ? (
                       <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400" title="All documents on file">
                         <CheckCircle2Icon className="size-4" />
-                        <span className="sr-only">Complete</span>
+                        <span>Complete</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs text-destructive" title={`Missing: ${r.documents.missing.join(", ")}`}>
                         <AlertCircleIcon className="size-4" />
-                        <span className="sr-only">Missing: {r.documents.missing.join(", ")}</span>
+                        <span>{r.documents.missing.length} missing</span>
                       </span>
                     )}
                   </td>
@@ -158,7 +127,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             </tbody>
           </Table>
         ) : (
-          <Empty>{q ? "No students match your search." : view === "dues" ? "Nobody owes anything." : "No students here yet."}</Empty>
+          <Empty>{q ? <>No students match your search. <Link className="text-primary underline" href={`/admin/students?status=${view}`}>Clear search</Link></> : view === "dues" ? "Nobody owes anything." : "No students here yet."}</Empty>
         )}
       </div>
     </AdminShell>

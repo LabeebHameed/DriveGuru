@@ -11,11 +11,11 @@ export function CourseForm({ course }: { course: typeof courses.$inferSelect }) 
   const f = (name: string) => `${name}-${course.id}`;
   const Icon = course.vehicleType === "car" ? CarFront : Bike;
   return (
-    <details className="group rounded-2xl border bg-card">
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 hover:bg-muted/60 sm:p-5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary"><Icon size={20}/></span>
+    <details className="group rounded-lg border bg-card">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-muted/60">
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-primary"><Icon size={16}/></span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-base font-semibold tracking-tight">{course.name}</span>
+          <span className="text-sm font-semibold">{course.name}</span>
           <Badge variant="outline">{course.vehicleType === "car" ? "Car" : "Two-wheeler"}</Badge>
           {course.active ? null : <Badge variant="destructive">Inactive</Badge>}
           <span className="w-full text-[13px] text-muted-foreground">
@@ -27,7 +27,7 @@ export function CourseForm({ course }: { course: typeof courses.$inferSelect }) 
         </span>
         <ChevronDown className="size-5 shrink-0 text-muted-foreground group-open:rotate-180"/>
       </summary>
-      <div className="border-t p-5">
+      <div className="border-t p-4">
         <ActionForm action={updateCourse} submitLabel="Save course">
           <input type="hidden" name="id" value={course.id} />
           <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -8,8 +8,8 @@ import { initials } from "../students/profile-ui"
 
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div className="min-w-0 overflow-x-auto rounded-2xl border border-border/80 bg-card">
-      <table className={cn("w-full text-sm tabular-nums [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-2.5 [&_th:not(.text-right)]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground [&_thead]:border-b [&_thead]:border-border/80 [&_thead]:bg-muted/60 [&_tbody_tr]:border-t [&_tbody_tr]:border-border/60", className)} {...props} />
+    <div className="min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card">
+      <table className={cn("w-full text-sm tabular-nums [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th:not(.text-right)]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground [&_thead]:border-b [&_thead]:border-border/80 [&_thead]:bg-muted/60 [&_tbody_tr]:border-t [&_tbody_tr]:border-border/60", className)} {...props} />
     </div>
   )
 }
@@ -27,7 +27,7 @@ export function Textarea({ className, ...props }: React.ComponentProps<"textarea
 
 export function Summary({ children, columns = 4 }: { children: React.ReactNode; columns?: 3 | 4 }) {
   return (
-    <div data-columns={columns} className={cn("admin-summary grid gap-px overflow-hidden rounded-2xl border bg-border tabular-nums",
+    <div data-columns={columns} className={cn("admin-summary grid gap-px overflow-hidden rounded-lg border bg-border tabular-nums",
       columns === 3 ? "sm:grid-cols-3" : "grid-cols-2 xl:grid-cols-4")}>
       {children}
     </div>
@@ -39,17 +39,17 @@ export function StatCard({ icon: Icon, label, value, hint, href, className }: {
 }) {
   const content = (
     <>
-      <span className="flex items-center gap-2 text-xs font-medium sm:text-sm">
+      <span className="admin-metric-label flex items-center gap-2 text-xs font-medium sm:text-sm">
         <span className="metric-icon grid size-7 shrink-0 place-items-center rounded-lg"><Icon size={16}/></span>
         {label}
       </span>
-      <strong className="mt-1 text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">{value}</strong>
-      {hint != null && <span className="text-xs text-muted-foreground group-hover:text-primary sm:text-[13px]">
+      <strong className="admin-metric-value mt-0.5 text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">{value}</strong>
+      {hint != null && <span className="admin-metric-note text-xs text-muted-foreground group-hover:text-primary sm:text-[13px]">
         {hint} {href && <ArrowRight className="inline size-3.5"/>}
       </span>}
     </>
   )
-  const style = cn("group flex min-w-0 flex-col items-start gap-1 bg-card p-3 sm:p-5", className)
+  const style = cn("group flex min-w-0 flex-col items-start gap-0.5 bg-card px-3 py-2.5 sm:px-4 sm:py-3", className)
   return href ? <Link href={href} className={cn(style, "hover:bg-muted focus-visible:z-10")}>{content}</Link> : <div className={style}>{content}</div>
 }
 
@@ -57,7 +57,7 @@ export function Section({ title, actions, children, className }: { title: string
   return (
     <section className={cn("flex min-w-0 flex-col gap-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[17px] font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 className="admin-section-title text-[17px] font-semibold tracking-tight text-foreground">{title}</h2>
         {actions}
       </div>
       {children}
@@ -77,7 +77,7 @@ export function RowLink({ href, className, children }: { href: string; className
   return (
     <Link href={href} className={cn("inline-flex items-center gap-2 font-medium after:absolute after:inset-0 after:content-['']", className)}>
       {typeof children === "string" && !href.startsWith("/admin/vehicles") &&
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-teal-100 text-xs text-teal-800">{initials(children)}</span>}
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-xs text-secondary-foreground">{initials(children)}</span>}
       {children}
     </Link>
   )
@@ -86,9 +86,9 @@ export function RowLink({ href, className, children }: { href: string; className
 /** List-page toolbar: search (+ filter chips) on the left, the Add action on the right. */
 export function Toolbar({ children, actions }: { children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 grow flex-wrap items-center gap-3">{children}</div>
-      {actions ? <div className="flex w-full items-center gap-2 sm:w-auto">{actions}</div> : null}
+    <div className="admin-list-toolbar">
+      {actions ? <div className="admin-list-search">{actions}</div> : null}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
     </div>
   )
 }
@@ -114,13 +114,13 @@ export function SearchForm({ q, placeholder, keep }: { q?: string; placeholder: 
 /** Pill links for a `?status=` style filter. */
 export function FilterChips({ options, active, hrefFor }: { options: { value: string; label: string }[]; active: string; hrefFor: (value: string) => string }) {
   return (
-    <div className="flex flex-wrap gap-1 rounded-xl border bg-card p-1">
+    <div className="admin-filter-chips flex flex-wrap gap-0.5">
       {options.map((o) => (
         <Link
           key={o.value}
           href={hrefFor(o.value)}
           aria-current={o.value === active ? "page" : undefined}
-          className={cn("rounded-lg px-3 py-2 text-[13px] font-medium", o.value === active ? "bg-teal-100 text-teal-900" : "text-muted-foreground hover:bg-muted")}
+          className={cn("inline-flex min-h-9 items-center rounded-md px-2.5 text-[13px] font-medium", o.value === active ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-muted")}
         >
           {o.label}
         </Link>

@@ -44,8 +44,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       }
     >
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3.5">
+        <div className="admin-list-toolbar">
           <FilterChips options={RANGES.map((r) => ({ value: r, label: RANGE_LABEL[r] }))} active={range} hrefFor={(r) => `/admin/reports?range=${r}`} />
           <span className="text-sm text-muted-foreground">{m.label}</span>
         </div>

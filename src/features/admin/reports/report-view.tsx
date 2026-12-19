@@ -8,12 +8,12 @@ import type { Metrics } from "./metrics";
 function Bars({ rows }: { rows: { label: string; value: number; display?: string }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
-    <div className="flex grow flex-col gap-4 rounded-2xl border border-border/80 bg-card p-5">
+    <div className="report-breakdown flex grow flex-col gap-4 rounded-2xl border border-border/80 bg-card p-5">
       {rows.map((r) => (
         <div key={r.label} className="grid grid-cols-[1fr_auto] sm:grid-cols-[minmax(6rem,1fr)_1.2fr_auto] items-center gap-3 text-sm">
           <span className="wrap-anywhere text-muted-foreground">{r.label}</span>
           <div className="col-span-2 row-start-2 h-2 overflow-hidden sm:col-span-1 sm:row-auto rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${(r.value / max) * 100}%` }} />
+            <div className="report-bar h-full rounded-full bg-primary" style={{ width: `${(r.value / max) * 100}%` }} />
           </div>
           <span className="min-w-16 text-right font-medium tabular-nums">{r.display ?? formatInr(r.value)}</span>
         </div>
@@ -26,16 +26,15 @@ const pct = (v: number | null) => (v == null ? "n/a" : `${v}%`);
 
 /** The owner's numbers. Server-rendered, no interactivity, so the same view serves the dashboard reports section and the public share page. */
 export function ReportView({ m }: { m: Metrics }) {
-  const collectedRatio = m.billedInr > 0 ? Math.round((m.collectedInr / m.billedInr) * 100) : null;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="admin-report-view flex flex-col gap-5">
       <Summary>
         <StatCard icon={Wallet} label="Collected" value={formatInr(m.incomeInr)} hint={m.label}/>
-        <StatCard icon={Receipt} label="Billed" value={formatInr(m.billedInr)} hint={collectedRatio == null ? null : `${collectedRatio}% collected`}/>
+        <StatCard icon={Receipt} label="Billed" value={formatInr(m.billedInr)} hint={m.label}/>
         <StatCard icon={Clock3} label="Outstanding dues" value={formatInr(m.outstandingInr)} hint="All unpaid invoices"/>
         <StatCard icon={CalendarCheck} label="Lessons delivered" value={m.lessonsDelivered} hint={m.label}/>
       </Summary>
-      <div className="rounded-2xl border bg-card">
+      <div className="report-indicators rounded-2xl border bg-card">
         <dl className="grid grid-cols-1 divide-y divide-border/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <div className="px-5 py-4">
             <dt className="text-xs font-medium text-muted-foreground">First-try pass rate</dt>
@@ -54,9 +53,9 @@ export function ReportView({ m }: { m: Metrics }) {
         </dl>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Billed vs collected">
-          <Bars rows={[{ label: "Billed", value: m.billedInr }, { label: "Collected", value: m.collectedInr }]} />
+      <div className="report-breakdowns grid gap-5 lg:grid-cols-2">
+        <Section title="Invoice totals for the period">
+          <Bars rows={[{ label: "Invoices issued", value: m.billedInr }, { label: "Payments received", value: m.collectedInr }]} />
         </Section>
         <Section title="Income by method">
           <Bars rows={METHODS.map((k) => ({ label: METHOD_LABEL[k], value: m.byMethod[k] }))} />

@@ -99,11 +99,11 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         </div>
       }
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{formatDate(day)}</h2>
+          <h2 className="admin-section-title">{formatDate(day)}</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl bg-muted/60 p-1">
+            <div className="flex gap-1">
               {nav(`/admin/schedule?date=${key}&view=instructors`, "By instructor", view === "instructors")}
               {nav(`/admin/schedule?date=${key}&view=vehicles`, "By vehicle", view === "vehicles")}
             </div>
@@ -117,8 +117,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           <StatCard icon={MapPin} label="Pickups" value={data.counters.pickups} hint="Lessons with a pickup address" />
         </Summary>
 
-        <details className="group rounded-2xl bg-card ring-1 ring-foreground/10">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-semibold text-primary hover:bg-muted/40">
+        <details className="group rounded-lg border bg-card">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-sm font-semibold text-primary hover:bg-muted/40">
             <span className="flex items-center gap-2">
               <CalendarPlusIcon className="size-4 text-primary" />
               Book a lesson
@@ -161,7 +161,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                   <div
                     key={l.id}
                     className={cn(
-                      "flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between",
+                      "flex flex-col gap-2 rounded-lg border bg-card px-3 py-2.5 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between",
                       cancelled && "opacity-65",
                       issues && "ring-destructive/40",
                     )}

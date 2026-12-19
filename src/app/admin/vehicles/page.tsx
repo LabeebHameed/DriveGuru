@@ -52,7 +52,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         </>
       }
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3.5">
         <Notice error={first(sp.error)}>
           {reminded != null ? `Reminders sent for ${reminded} due item(s).` : fine ? (fine === "traced" ? "Fine saved and traced to a lesson." : "Fine saved. No lesson was running in that vehicle at that time (untraced).") : first(sp.saved) ? "Saved." : null}
         </Notice>
@@ -135,7 +135,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
           </Table>
         )}
 
-        <div className="grid gap-8 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           <Section
             title="Due soon"
             actions={<span className="text-xs tabular-nums text-muted-foreground">{o.due.length} item{o.due.length === 1 ? "" : "s"}</span>}

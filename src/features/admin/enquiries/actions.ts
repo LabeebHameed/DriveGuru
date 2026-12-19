@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { leads, lessons, vehicles } from "@/db/schema";
@@ -33,6 +33,27 @@ export async function setLeadStatus(formData: FormData): Promise<void> {
   await db.update(leads).set({ status: parsed.data.status }).where(eq(leads.id, parsed.data.leadId));
   revalidatePath("/admin/students");
   revalidatePath(`/admin/students/enquiries/${parsed.data.leadId}`);
+}
+
+/** Move a board card only if it still has the status the admin saw. */
+export async function moveEnquiry(leadId: string, from: string, to: string): Promise<{ ok: true } | { error: string }> {
+  await requireRole("admin");
+  const previous = statusSchema.safeParse({ leadId, status: from });
+  const next = statusSchema.safeParse({ leadId, status: to });
+  if (!previous.success || !next.success || next.data.status === "converted") {
+    return { error: "Choose a valid status. Use enrolment to convert an enquiry." };
+  }
+  const db = await getDb();
+  const [updated] = await db.update(leads)
+    .set({ status: next.data.status })
+    .where(and(eq(leads.id, next.data.leadId), eq(leads.status, previous.data.status), isNull(leads.studentId)))
+    .returning({ id: leads.id });
+
+  revalidatePath("/admin/students");
+  revalidatePath(`/admin/students/enquiries/${next.data.leadId}`);
+  if (!updated) return { error: "This enquiry changed elsewhere. Check its current status and try again." };
+  revalidatePath("/admin");
+  return { ok: true };
 }
 
 /** Book a trial lesson for an enquiry. Checked with the shared conflict rules; the lead moves to "trial booked". */

@@ -46,15 +46,16 @@ export function Timeline({ rows, empty, isToday = false }: { rows: TimelineRow[]
 
   return (
     <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
-      <div className="max-h-[60vh] overflow-auto" tabIndex={0} role="region" aria-label="Lesson timeline">
+      <p id="timeline-scroll-help" className="border-b px-4 py-2 text-xs text-muted-foreground">Scroll horizontally to see later lessons.</p>
+      <div className="max-h-[60vh] overflow-auto" tabIndex={0} role="region" aria-label="Lesson timeline" aria-describedby="timeline-scroll-help">
         <div className="min-w-[1680px]">
           <div className="sticky top-0 z-30 grid grid-cols-[136px_1fr] sm:grid-cols-[210px_1fr] border-b border-border/80 bg-muted text-xs font-medium text-muted-foreground">
-            <div className="sticky left-0 z-20 border-r border-border/60 bg-muted/95 px-4 py-2.5 backdrop-blur-sm">
+            <div className="sticky left-0 z-20 border-r border-border/60 bg-muted/95 px-3 py-2 backdrop-blur-sm">
               Instructor / Vehicle
             </div>
             <div className="relative grid" style={{ gridTemplateColumns: `repeat(${HOURS.length}, 1fr)` }}>
               {HOURS.map((h) => (
-                <div key={h} className="border-l border-border/50 px-2.5 py-2.5 first:border-l-0 tabular-nums">
+                <div key={h} className="border-l border-border/50 px-2.5 py-2 first:border-l-0 tabular-nums">
                   {hourLabel(h)}
                 </div>
               ))}
@@ -78,7 +79,7 @@ export function Timeline({ rows, empty, isToday = false }: { rows: TimelineRow[]
             >
               <div
                 className={cn(
-                  "sticky left-0 z-20 flex flex-col justify-center gap-1 border-r border-border/60 px-4 py-3 backdrop-blur-sm",
+                  "sticky left-0 z-20 flex flex-col justify-center gap-1 border-r border-border/60 px-3 py-2 backdrop-blur-sm",
                   row.disabled ? "bg-muted/90" : "bg-card/95",
                 )}
               >
@@ -88,7 +89,7 @@ export function Timeline({ rows, empty, isToday = false }: { rows: TimelineRow[]
                 {row.action ? <div className="pt-0.5">{row.action}</div> : null}
               </div>
               <div
-                className="relative min-h-20"
+                className="relative min-h-15"
                 style={{
                   backgroundImage: [
                     "linear-gradient(to right, color-mix(in oklch, currentColor 9%, transparent) 1px, transparent 1px)",
@@ -110,7 +111,7 @@ export function Timeline({ rows, empty, isToday = false }: { rows: TimelineRow[]
                       key={l.id}
                       title={`${formatTime(l.startsAt)} (${l.durationMinutes} min) · ${l.student} · ${l.kind}${l.pickupAddress ? ` · pickup: ${l.pickupAddress}` : ""}`}
                       className={cn(
-                        "absolute top-2 bottom-2 z-10 flex flex-col justify-center overflow-hidden rounded-lg px-2.5 py-1 text-xs leading-snug transition-colors",
+                        "absolute top-1 bottom-1 z-10 flex flex-col justify-center overflow-hidden rounded-lg px-2.5 py-1 text-xs leading-snug transition-colors",
                         tone[l.status],
                         l.problem && "border-destructive/60 bg-destructive/10 text-destructive",
                       )}
@@ -120,7 +121,7 @@ export function Timeline({ rows, empty, isToday = false }: { rows: TimelineRow[]
                       }}
                     >
                       <div className="truncate font-medium">{l.student}</div>
-                      <div className="flex items-center gap-1 truncate text-[11px] opacity-75">
+                      <div className="flex items-center gap-1 truncate text-[11px]">
                         <span className="tabular-nums">{formatTime(l.startsAt)}</span>
                         <span>·</span>
                         <span className="truncate">{l.kind}</span>

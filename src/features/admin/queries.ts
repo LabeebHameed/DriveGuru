@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte, isNull, lt, lte, ne, notInArray, sum } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNull, lt, lte, ne, sum } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
 import { breakdowns, enrollments, instructorLeave, leads, lessons, payments, users, vehicles } from "@/db/schema";
@@ -38,7 +38,7 @@ export async function getDashboard(now = new Date()) {
   const learner = alias(users, "learner");
   const instructor = alias(users, "instructor");
 
-  const [todayLessons, nextLessons, collectedToday, collectedMonth, invoiceRows, newLeads, followUps, fleet, openBreakdowns, licenceBoard, onLeave] = await Promise.all([
+  const [todayLessons, nextLessons, collectedToday, collectedMonth, invoiceRows, newLeads, fleet, openBreakdowns, licenceBoard, onLeave] = await Promise.all([
     db.select({ status: lessons.status, n: count() }).from(lessons).where(and(gte(lessons.startsAt, today.start), lt(lessons.startsAt, today.end))).groupBy(lessons.status),
     db
       .select({ id: lessons.id, vehicleId: lessons.vehicleId, durationMinutes: lessons.durationMinutes, startsAt: lessons.startsAt, kind: lessons.kind, learnerName: learner.name, leadName: leads.name, instructorName: instructor.name })
@@ -54,7 +54,6 @@ export async function getDashboard(now = new Date()) {
     db.select({ v: sum(payments.amountInr) }).from(payments).where(and(gte(payments.paidAt, month.start), lt(payments.paidAt, month.end))),
     listInvoices(),
     db.select({ n: count() }).from(leads).where(eq(leads.status, "new")),
-    db.select({ id: leads.id, name: leads.name, followUpOn: leads.followUpOn }).from(leads).where(and(lte(leads.followUpOn, todayYmd), notInArray(leads.status, ["converted", "lost"]))).orderBy(asc(leads.followUpOn)),
     db.select().from(vehicles).where(ne(vehicles.status, "retired")),
     db.select({ id: breakdowns.id, description: breakdowns.description, vehicle: vehicles.name }).from(breakdowns).innerJoin(vehicles, eq(breakdowns.vehicleId, vehicles.id)).where(isNull(breakdowns.resolvedAt)),
     getLicenceBoard(),
@@ -96,8 +95,8 @@ export async function getDashboard(now = new Date()) {
     collectedTodayInr: Number(collectedToday[0]?.v ?? 0),
     collectedMonthInr: Number(collectedMonth[0]?.v ?? 0),
     outstandingInr: invoiceTotals(invoiceRows).outstandingInr,
+    fleet: fleet.map(({ id, name, regNumber, status }) => ({ id, name, regNumber, status })),
     newEnquiries: newLeads[0]?.n ?? 0,
-    followUps,
     alerts: alerts.sort((a, b) => Number(b.urgent) - Number(a.urgent)),
   };
 }

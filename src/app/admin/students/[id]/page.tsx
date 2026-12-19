@@ -147,7 +147,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   {note.remarks ? (
                     <section className="flex flex-col gap-2">
                       <h3 className="text-base font-semibold tracking-tight">Instructor&rsquo;s remarks</h3>
-                      <p className="rounded-xl border-l-2 border-primary bg-muted/40 px-3 py-2">{note.remarks}</p>
+                      <p className="rounded-xl border bg-muted/40 px-3 py-2">{note.remarks}</p>
                     </section>
                   ) : null}
                 </>
