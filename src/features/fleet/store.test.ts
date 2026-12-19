@@ -1,3 +1,5 @@
+import { decide } from "./reports";
+import { reports } from "@/db/schema";
 import { expect, test, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { vehicles, users, courses, enrollments, lessons } from "@/db/schema";
@@ -23,10 +25,10 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   const act = (cmd:Parameters<typeof operate>[2],lesson?:string)=>operate("instructor",owner,cmd,car!.id,since,lesson);
   expect(await scan(owner,"driveguru:vehicle:"+car2!.qr)).toBeTruthy();
   expect(await scan(s)).toBeTruthy();
-  const [course] = await db.insert(courses).values({name:"car",vehicleType:"car",priceInr:1,lessonMinutes:30}).returning();
+  const [course] = await db.insert(courses).values({name:"car",vehicleType:"car",priceInr:1,lessonMinutes:45,lessonCount:20}).returning();
   for (const studentId of [s,t]) {
     const [e] = await db.insert(enrollments).values({courseId:course!.id,studentId}).returning();
-    await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:new Date(),durationMinutes:30});
+    await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:new Date(),durationMinutes:course!.lessonMinutes});
   }
   expect(await scan(s)).toBe("");
   expect(await scan(s)).toBeTruthy();
@@ -36,13 +38,19 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   expect(await scan(t)).toBeTruthy();
   expect(await act("cancel")).toBeTruthy();
   expect(await act("start",id)).toBe("");
+  expect((await fleetFor(owner)).riders[0]?.minutes).toBe(45);
   expect(await act("drop",id)).toBeTruthy();
   expect(await act("finish",id)).toBe("");
   expect(await act("drop",id)).toBe("");
-  expect(await act("repair")).toBe("");
-  expect(await scan(t)).toBeTruthy();
-  expect(await act("road")).toBe("");
+  const [report] = await db.insert(reports).values({vehicle:car!.id,author:owner,kind:"Maintenance expense",note:"Brakes",bill:"Pending",repair:"Pending"}).returning();
+  expect(await decide(report!.id,"bill",true)).toBe("");
+  expect(await decide(report!.id,"bill",false)).toBeTruthy();
+  expect(await decide(report!.id,"repair",true)).toBeTruthy();
   expect(await act("cancel")).toBe("");
+  expect(await decide(report!.id,"repair",true)).toBe("");
+  expect(await scan(t)).toBeTruthy();
+  expect(await scan(b)).toBeTruthy();
+  expect(await operate("admin",admin,"clear",car!.id)).toBe("");
   expect(await scan(b)).toBe("");
   expect(await operate("admin",admin,"release",car!.id,(await fleetFor(b)).cars[0]!.since)).toBe("");
   expect(await operate("admin",admin,"rotate",car!.id)).toBe("");

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CarFront, CircleUserRound, House, Timer, X } from "lucide-react";
 import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
@@ -11,7 +12,7 @@ import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { logout } from "@/app/login/actions";
 import { RouteMap, stops } from "@/features/instructor/route-map";
 
-const tabs = [["Home", House], ["Session", Timer], ["Vehicle", CarFront], ["Profile", CircleUserRound]] as const;
+const tabs = [["Home", House], ["Vehicle", CarFront], ["Profile", CircleUserRound]] as const;
 type Lesson = { id: string; name: string; type: string; status: string; minutes: number; time: string };
 
 export function Home({ profile, date, lessons, fleet, attendance }: {
@@ -23,18 +24,21 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
 }) {
   const preview = profile.email.endsWith("@driveguru.test");
   const [demo, setDemo] = useState(preview && !fleet.cars.some(c=>c.mine));
-  const [tab, setTab] = useState("Home");
+  const params = useSearchParams();
+  const [tab, setTab] = useState(params.get("tab")==="vehicle"?"Vehicle":"Home");
   const [absent, setAbsent] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
   const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const rows: Lesson[] = demo ? stops.map(([name, type], i) => ({
-    name, type, id: name, minutes: type === "Regular" ? 30 : 60,
-    time: ["8:00 am", "8:30 am", "9:30 am", "10:00 am", "10:30 am"][i] ?? "",
-    status: absent.includes(name) ? "no_show" : "scheduled",
-  })) : lessons;
+  let start = 8 * 60;
+  const rows: Lesson[] = demo ? stops.map(([name, type]) => {
+    const minutes = type === "Regular" ? 45 : 60;
+    const time = `${Math.floor(start / 60)}:${String(start % 60).padStart(2, "0")} am`;
+    start += minutes;
+    return { name, type, id: name, minutes, time, status: absent.includes(name) ? "no_show" : "scheduled" };
+  }) : lessons;
   const [notice,setNotice] = useState("");
   const vehicle = fleet.cars.find(c=>c.mine);
   const { rides, active, clock, update, ready, reset } = useTrip("trip:" + profile.email + ":" + date + ":" + demo + ":" + vehicle?.since);
@@ -61,17 +65,18 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
     if (s.status !== "scheduled") return s.status;
     return rides[s.id]?.state ?? "Waiting";
   }
+  const remaining = rows.reduce((sum, row) =>
+    sum + (["Waiting", "Confirm pickup", "Picked up"].includes(status(row)) ? row.minutes : 0), 0);
   const current = rows[index];
   const missing = current?.status === "no_show";
   const state = current && status(current);
-  const minutes = current?.type === "Refresher" ? 60 : 30;
   function change(next: Parameters<typeof update>[1]) {
     if (!current) return;
     if (!demo) {
       void manage(next==="Driving"?"start":next==="Finished"?"finish":"drop",current.id);
       return;
     }
-    update(current.id, next, minutes);
+    update(current.id, next, current.minutes);
     dialog.current?.close();
   }
   function open(i: number) {
@@ -102,7 +107,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
         <div className="mb-2 flex items-center justify-between">
           <h1 className="text-2xl font-semibold tracking-tight">{tab === "Home" ? "Today’s route" : tab}</h1>
           {tab==="Vehicle" && <VehicleScan disabled={!!vehicle}/>}
-          {preview && (tab === "Home" || tab === "Session") &&
+          {preview && tab === "Home" &&
             <div className="flex rounded-full border bg-card p-1 text-xs font-medium">
               {["Demo", "My lessons"].map((label, i) =>
                 <button key={label} aria-pressed={demo === !i} disabled={!!driver && demo !== !i} onClick={() => setDemo(!i)}
@@ -121,9 +126,9 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
           {!r.confirmed ? <><span>Present in vehicle?</span>
             <button disabled={busy} className="font-medium text-primary" onClick={()=>manage("confirm",r.id)}>Confirm pickup</button>
             <button disabled={busy} onClick={()=>manage("reject",r.id)}>Reject</button></> :
-          r.driving && !r.finished ? <><Countdown start={r.driving} minutes={r.count===null?60:30}/>
+          r.driving && !r.finished ? <><Countdown start={r.driving} minutes={r.minutes}/>
             <button disabled={busy} onClick={()=>manage("finish",r.id)}>End session</button></> :
-          <>{!r.finished && <button disabled={busy||!!live||!!driver} onClick={()=>manage("start",r.id)}>Start driving · {r.count===null?60:30} min</button>}
+          <>{!r.finished && <button disabled={busy||!!live||!!driver} onClick={()=>manage("start",r.id)}>Start driving · {r.minutes} min</button>}
             <button disabled={busy} onClick={()=>manage("drop",r.id)}>Mark dropped off</button></>}
         </div>)}
         {driver && <button className="mb-2 flex w-full justify-between rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground" onClick={() => open(rows.indexOf(driver))}>
@@ -133,7 +138,10 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
           {demo ? <RouteMap open={open}/> : <p className="rounded-xl border bg-card p-5">Route and pickup locations unavailable.</p>}
           <div className="mt-2 mb-2 flex items-center justify-between">
             <h2 className="text-lg font-semibold">Students</h2>
-            <span className="text-xs text-muted-foreground">{demo ? "Demo route · 5 seats" : "Today’s lessons"}</span>
+            <button className="flex items-center gap-1 py-2 text-xs font-medium text-primary"
+              onClick={() => document.getElementById("sessions")?.scrollIntoView({block:"start"})}>
+              <Timer size={15}/> Sessions ({rows.length}) ↓
+            </button>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             {rows.map((s, i) => (
@@ -148,13 +156,28 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
               </button>
             ))}
           </div>
+          <section id="sessions" className="mt-5 scroll-mt-3" aria-labelledby="schedule-title">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 id="schedule-title" className="text-lg font-semibold">Today’s sessions</h2>
+              {rows.length > 0 && <span className="text-xs text-muted-foreground">{remaining} min queued</span>}
+            </div>
+            {!rows.length ? <p>No lessons today.</p> : <ol className="divide-y rounded-2xl border bg-card">
+              {rows.map((s, i) => (
+                <li key={s.id}>
+                  <button onClick={() => open(i)} className="flex w-full items-center gap-3 px-3 py-3 text-left text-sm hover:bg-primary/5">
+                    <span className="w-16 shrink-0 font-medium tabular-nums">{s.time}</span>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate font-semibold">{s.name}</strong>
+                      <span className="text-xs text-muted-foreground">{s.type} · {s.minutes} min</span>
+                    </span>
+                    <span className="text-xs font-medium text-primary">{status(s)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>}
+            {demo && !active && <button className="mt-2 py-2 text-sm text-primary" onClick={() => { reset(); setAbsent([]); }}>Reset demo trip</button>}
+          </section>
         </>}
-        {tab === "Session" && demo && !active && <button className="mb-3 text-sm text-primary" onClick={() => { reset(); setAbsent([]); }}>Reset demo trip</button>}
-        {tab === "Session" && rows.map((s, i) =>
-          <button key={s.id} onClick={() => open(i)} className="mb-2 flex w-full justify-between rounded-xl border bg-card p-4 text-left text-sm">
-            <span>{s.name} · {s.minutes} min<br/>{s.time}</span>{status(s)}
-          </button>)}
-        {!rows.length && (tab === "Session" || tab === "Home") && <p>No lessons today.</p>}
         {tab==="Vehicle" && <FleetPanel fleet={fleet} blocked={!!driver}/>}
         {tab === "Profile" && <form action={logout} className="rounded-xl border bg-card p-5">
           <strong>{profile.name}</strong><p>{profile.email}</p><button className="mt-5 font-medium text-primary">Sign out</button>
@@ -162,7 +185,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
       </main>
       <nav className="fixed z-10 inset-x-0 bottom-0 mx-auto flex max-w-md rounded-t-2xl border bg-card shadow-[0_-4px_20px_#0000000a] pb-[env(safe-area-inset-bottom)]">
         {tabs.map(([name, Icon]) => <button key={name} aria-current={name === tab ? "page" : undefined}
-          onClick={() => setTab(name)} className="flex flex-1 flex-col items-center gap-1 py-2 text-xs font-medium text-muted-foreground aria-current:text-primary">
+          onClick={() => { setTab(name); window.scrollTo(0,0); }} className="flex flex-1 flex-col items-center gap-1 py-2 text-xs font-medium text-muted-foreground aria-current:text-primary">
           <span className={name === tab ? "rounded-full bg-primary/10 px-4 py-1" : "py-1"}><Icon size={21}/></span>{name}
         </button>)}
       </nav>
@@ -170,7 +193,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
         {current && <>
           <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">{current.name}</h2>
             <button aria-label="Close" onClick={() => dialog.current?.close()} className="p-2"><X size={20}/></button></div>
-          <p className="mb-4 text-sm">{demo && "Demo · "}{current.type} · {current.time} · {minutes} min · {state}</p>
+          <p className="mb-4 text-sm">{demo && "Demo · "}{current.type} · {current.time} · {current.minutes} min · {state}</p>
           <div className="mb-2 grid gap-2 [&_button]:rounded-xl [&_button]:border [&_button]:p-3 [&_button]:font-medium">
             {ready && state === "Waiting" && <>
               {!road ? <p>Scan an available vehicle in the Vehicle tab first.</p> : demo ?
@@ -184,7 +207,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
                 }}>Notify student of arrival</button>}
             </>}
             {state === "Picked up" && <button disabled={!road||busy||!!live||!!driver} onClick={() => change("Driving")}>
-              {live||driver ? "Finish the active session first" : "Start driving · " + minutes + " min"}</button>}
+              {live||driver ? "Finish the active session first" : "Start driving · " + current.minutes + " min"}</button>}
             {state === "Driving" && <button onClick={() => change("Finished")}>End session {demo && clock}</button>}
             {(state === "Picked up" || state === "Finished") && <button onClick={() => change("Dropped off")}>Mark dropped off</button>}
           </div>

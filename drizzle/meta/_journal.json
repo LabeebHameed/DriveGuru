@@ -15,6 +15,13 @@
       "when": 1797671110351,
       "tag": "0001_vehicle_pickup",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797674301591,
+      "tag": "0002_vehicle_reports",
+      "breakpoints": true
     }
   ]
 }
