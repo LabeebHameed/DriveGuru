@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { requireRole } from "@/server/auth/session";
 import { operate } from "@/features/fleet/store";
 import { checkIns } from "@/features/student/check-in";
@@ -11,11 +12,23 @@ type Command =
 
 export async function arrivalStatus(command?: Command) {
   const { sub } = await requireRole("student");
+  return resolveArrival(sub, await getStudentDashboard(sub), command);
+}
+
+export async function studentUpdates() {
+  const { sub } = await requireRole("student");
+  const data = await getStudentDashboard(sub);
+  return {
+    revision: createHash("sha256").update(JSON.stringify(data)).digest("hex"),
+    status: await resolveArrival(sub, data),
+  };
+}
+
+async function resolveArrival(sub: string, data: Awaited<ReturnType<typeof getStudentDashboard>>, command?: Command) {
   const record = checkIns.current(sub);
   if (!record) return null;
-  const data = await getStudentDashboard(sub);
   const pickup = data?.pickup;
-  if (!pickup || data.ride || record !== checkIns.current(sub)) {
+  if (!pickup || data.ride) {
     checkIns.clear(sub, record.id);
     return null;
   }

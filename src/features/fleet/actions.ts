@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/server/auth/session";
+import { createHash } from "node:crypto";
+import { getTodaysLessons } from "@/features/instructor/queries";
+import { getSession, requireRole } from "@/server/auth/session";
 import { sendPickup } from "@/features/student/dispatch";
-import { operate, type Command } from "./store";
+import { fleetFor, operate, type Command } from "./store";
 
 export async function run(action:Command,id:string,since?:string,lesson?:string) {
   const session = await getSession();
@@ -21,4 +23,10 @@ export async function run(action:Command,id:string,since?:string,lesson?:string)
 
 export async function notifyPickup(lesson:string,vehicle:string) {
   return sendPickup(lesson,vehicle);
+}
+
+export async function instructorRevision() {
+  const { sub } = await requireRole("instructor");
+  const data = await Promise.all([fleetFor(sub), getTodaysLessons(sub)]);
+  return createHash("sha256").update(JSON.stringify(data)).digest("hex");
 }

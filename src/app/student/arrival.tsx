@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Scanner } from "@/features/fleet/scanner";
 import { Button } from "@/components/ui/button";
-import { arrivalStatus } from "./actions";
+import { arrivalStatus, studentUpdates } from "./actions";
 
 type Status = Awaited<ReturnType<typeof arrivalStatus>>;
 type Command = NonNullable<Parameters<typeof arrivalStatus>[0]>;
@@ -30,7 +30,7 @@ export function Arrival() {
   const version = useRef(0);
 
   useEffect(() => {
-    let last = "";
+    let last: string | undefined;
     let polling = false;
     let disposed = false;
     async function poll() {
@@ -38,14 +38,13 @@ export function Arrival() {
       polling = true;
       const ticket = version.current;
       try {
-        const next = await arrivalStatus();
+        const { status: next, revision } = await studentUpdates();
         if (disposed || ticket !== version.current) return;
         setStatus(next);
         if (!next) setMismatch("");
         setError(false);
-        const key = next ? next.id + next.phase : "";
-        if (last !== key) router.refresh();
-        last = key;
+        if (last !== undefined && last !== revision) router.refresh();
+        last = revision;
       } catch {
         if (!disposed && ticket === version.current) setError(true);
       } finally {

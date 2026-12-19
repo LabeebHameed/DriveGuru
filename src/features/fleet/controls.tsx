@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { EllipsisVertical, CarFront, ScanLine, Bike, X } from "lucide-react";
 import { Scanner } from "./scanner";
-import { run } from "./actions";
+import { instructorRevision, run } from "./actions";
 import type { Command, Fleet } from "./store";
 
 const primary = "flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground disabled:opacity-50";
@@ -14,10 +14,31 @@ const secondary = "rounded-xl border bg-card px-3 py-2 text-sm font-medium disab
 export function Refresh() {
   const router = useRouter();
   useEffect(() => {
-    function refresh() { if (!document.hidden) router.refresh(); }
+    let previous: string | undefined;
+    let pending = false;
+    let disposed = false;
+    async function refresh() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const revision = await instructorRevision();
+        if (disposed) return;
+        if (previous !== undefined && previous !== revision) router.refresh();
+        previous = revision;
+      } catch {
+        // Keep the current dashboard visible and retry on the next tick.
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
     const timer = setInterval(refresh, 5000);
-    document.addEventListener("visibilitychange",refresh);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange",refresh); };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   },[router]);
   return null;
 }
