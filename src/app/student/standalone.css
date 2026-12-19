@@ -1,0 +1,12 @@
+/* Preserve native scrolling and leave ordinary browser tabs unchanged. */
+@media (display-mode: standalone) {
+  html:has([data-student-app]),
+  [data-student-app] dialog {
+    scrollbar-width: none;
+  }
+
+  html:has([data-student-app])::-webkit-scrollbar,
+  [data-student-app] dialog::-webkit-scrollbar {
+    display: none;
+  }
+}
