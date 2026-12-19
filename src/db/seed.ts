@@ -3,7 +3,14 @@ import nextEnv from "@next/env";
 import { hashPassword } from "@/server/auth/password";
 import { computeInvoice, invoiceStatus, type Line } from "@/server/billing/gst";
 import { SKILLS, type SkillKey } from "@/server/domain/skills";
+import { SCHOOL, type LatLng } from "@/server/geo/school";
+import { isInServiceArea } from "@/server/geo/service-area";
 import { addDays, daysBetween, learnerLicenceDates } from "@/server/licence/dates";
+import { newQrSecret } from "@/server/routing/qr";
+import { pickupOrder } from "@/server/routing/order";
+import { MAX_RIDERS, MIN_STOPS } from "@/server/routing/route";
+import { rerouteVehicle } from "@/server/routing/reroute";
+import { isRunning } from "@/server/routing/running";
 import { getDb } from "./client";
 import {
   breakdowns,
@@ -22,9 +29,13 @@ import {
   notifications,
   payments,
   practiceTests,
+  practiceTestBookings,
   reportShares,
+  routes,
   studentDocuments,
   users,
+  vehicleAssignments,
+  vehiclePositions,
   vehicleServices,
   vehicles,
 } from "./schema";
@@ -32,14 +43,15 @@ import {
 nextEnv.loadEnvConfig(process.cwd());
 
 /*
- * Demo data for "FirstGear Driving School, Pune". Everything is relative to today so the
+ * Demo data for "FirstGear Driving School, Kodungallur" (Thrissur, Kerala). Everything is relative to today so the
  * dashboards always have "today", "this week" and "this month" data. Re-runnable.
  * Dev-only password shared by every seeded user: "driveguru".
  */
 const SEED_PASSWORD = "driveguru";
 const PLACEHOLDER_FILE = "data:text/plain;base64,ZGVtbw==";
 
-const now = new Date();
+// SEED_NOW (an ISO time) lets you seed as if it were another time of day; the demo is built around "now".
+const now = process.env.SEED_NOW ? new Date(process.env.SEED_NOW) : new Date();
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A date `days` from today at hh:mm local time. */
@@ -69,14 +81,75 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 const phone = (n: number) => `+91 9${String(100000000 + ((n * 7654321) % 899999999)).padStart(9, "0")}`;
 const id = (): string => randomUUID();
 
+/** Kodungallur and its neighbourhood. Every locality lies inside the 10 km service radius. */
+const AREAS: Record<string, { pin: string; lat: number; lng: number; roads: string[] }> = {
+  "Kodungallur town": { pin: "680664", lat: 10.2252, lng: 76.1948, roads: ["Market Road", "Temple Road", "Court Road"] },
+  Sringapuram: { pin: "680664", lat: 10.23, lng: 76.19, roads: ["Cheraman Road", "Sringapuram Junction", "Palace Road"] },
+  Lokamaleswaram: { pin: "680664", lat: 10.233, lng: 76.201, roads: ["Temple Road", "Bypass Road", "Lokamaleswaram Junction"] },
+  Kottappuram: { pin: "680667", lat: 10.208, lng: 76.215, roads: ["Fort Road", "Kottappuram Market Road", "Church Road"] },
+  Methala: { pin: "680669", lat: 10.205, lng: 76.201, roads: ["Methala Junction", "Mosque Road", "Panchayat Road"] },
+  Pullut: { pin: "680663", lat: 10.244, lng: 76.215, roads: ["Pullut Bridge Road", "NH 66 Service Road", "Temple Road"] },
+  Edavilangu: { pin: "680671", lat: 10.245, lng: 76.172, roads: ["Edavilangu Road", "School Road", "Beach Road"] },
+  Eriyad: { pin: "680666", lat: 10.2, lng: 76.16, roads: ["Eriyad Beach Road", "Mosque Road", "Market Road"] },
+  Azhikode: { pin: "680666", lat: 10.187, lng: 76.165, roads: ["Azhikode Beach Road", "Muziris Road", "Church Road"] },
+  Moothakunnam: { pin: "683516", lat: 10.176, lng: 76.208, roads: ["Ferry Road", "Moothakunnam Road", "Temple Road"] },
+  Vellangallur: { pin: "680662", lat: 10.295, lng: 76.213, roads: ["Vellangallur Junction", "Market Road", "Canal Road"] },
+  Puthenchira: { pin: "680682", lat: 10.27, lng: 76.245, roads: ["Puthenchira Road", "Church Road", "School Road"] },
+  Mathilakam: { pin: "680685", lat: 10.292, lng: 76.165, roads: ["Mathilakam Road", "Temple Road", "Library Road"] },
+  Mala: { pin: "680732", lat: 10.24, lng: 76.27, roads: ["Mala Market Road", "Church Road", "Kuzhur Road"] },
+};
+const AREA_NAMES = Object.keys(AREAS);
+/** Walking round the school by bearing: neighbours in this list are neighbours on the map. */
+const AREA_LOOP = [...AREA_NAMES].sort((a, b) => bearing(AREAS[a]!) - bearing(AREAS[b]!));
+function bearing(p: LatLng): number {
+  return Math.atan2(p.lng - SCHOOL.lng, p.lat - SCHOOL.lat);
+}
+const HOUSES = ["Kizhakkedath", "Puthenveettil", "Thekkedath", "Vadakkeveettil", "Pulikkal", "Kalarickal", "Chirayil", "Padinjarakkara", "Mannam", "Kunnathu", "Elavumkal", "Maliyekkal", "Ayyappath", "Cheruvathur", "Thottungal", "Madathil"];
+
+// Own small RNG for map jitter so the rest of the demo data does not move when the map code changes.
+let jitterState = 4711;
+function jr(): number {
+  jitterState = (jitterState + 0x6d2b79f5) | 0;
+  let t = Math.imul(jitterState ^ (jitterState >>> 15), 1 | jitterState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+/** A point within ~300 m (each axis) of the locality centre. */
+function jitter(area: string): LatLng {
+  const c = AREAS[area]!;
+  const dLat = ((jr() * 2 - 1) * 0.3) / 111.32;
+  const dLng = ((jr() * 2 - 1) * 0.3) / (111.32 * Math.cos((c.lat * Math.PI) / 180));
+  return { lat: Math.round((c.lat + dLat) * 1e6) / 1e6, lng: Math.round((c.lng + dLng) * 1e6) / 1e6 };
+}
+type Loc = { area: string; address: string; lat: number; lng: number };
+/** A Kerala-style address and a pin inside the given locality. */
+function locate(area: string): Loc {
+  const a = AREAS[area]!;
+  const p = jitter(area);
+  const house = HOUSES[Math.floor(jr() * HOUSES.length)]!;
+  const road = a.roads[Math.floor(jr() * a.roads.length)]!;
+  return { area, address: `${house} House, ${road}, ${area} P.O., Thrissur ${a.pin}`, ...p };
+}
+/** Every in-area pin the seed writes goes through here: the seed refuses to produce a point outside 10 km. */
+const pinsChecked: LatLng[] = [];
+function inArea<T extends LatLng>(p: T, what: string): T {
+  const r = isInServiceArea(p);
+  if (!r.ok) throw new Error(`Seed point for ${what} is ${r.distanceKm.toFixed(1)} km from the school (limit ${SCHOOL.radiusKm} km)`);
+  pinsChecked.push(p);
+  return p;
+}
+
 const db = await getDb();
 
 // ---------------------------------------------------------------------------
 // Clear everything (children first), then insert.
 // ---------------------------------------------------------------------------
+await db.delete(vehiclePositions);
+await db.delete(vehicleAssignments);
 await db.delete(reportShares);
 await db.delete(notifications);
 await db.delete(lessonNotes);
+await db.delete(practiceTestBookings);
 await db.delete(practiceTests);
 await db.delete(fines);
 await db.delete(payments);
@@ -89,6 +162,7 @@ await db.delete(breakdowns);
 await db.delete(fuelLogs);
 await db.delete(vehicleServices);
 await db.delete(lessons);
+await db.delete(routes);
 await db.delete(enrollments);
 await db.delete(leads);
 await db.delete(instructorLeave);
@@ -127,14 +201,14 @@ const adminId = id();
 const INSTRUCTORS = [
   { name: "Dawn", email: "dawn.instructor@driveguru.test", g: "female", shift: "morning", rate: 300, car: 0 },
   { name: "Sam", email: "sam.instructor@driveguru.test", g: "male", shift: "evening", rate: 280, car: 1 },
-  { name: "Meera Kulkarni", email: "meera.instructor@driveguru.test", g: "female", shift: "morning", rate: 320, car: 2 },
-  { name: "Rahul Deshmukh", email: "rahul.instructor@driveguru.test", g: "male", shift: "both", rate: 350, car: 3 },
-  { name: "Anita Joshi", email: "anita.instructor@driveguru.test", g: "female", shift: "evening", rate: 260, car: 4 },
-  { name: "Vikram Patil", email: "vikram.instructor@driveguru.test", g: "male", shift: "morning", rate: 300, car: 5 },
-  { name: "Sunita Pawar", email: "sunita.instructor@driveguru.test", g: "female", shift: "both", rate: 340, car: 7 },
-  { name: "Imran Shaikh", email: "imran.instructor@driveguru.test", g: "male", shift: "evening", rate: 250, car: 8 },
-  { name: "Ganesh Jadhav", email: "ganesh.instructor@driveguru.test", g: "male", shift: "morning", rate: 270, car: 9 },
-  { name: "Nitin Gaikwad", email: "nitin.instructor@driveguru.test", g: "male", shift: "evening", rate: 290, car: 10 },
+  { name: "Meera Menon", email: "meera.instructor@driveguru.test", g: "female", shift: "morning", rate: 320, car: 2 },
+  { name: "Rahul Pillai", email: "rahul.instructor@driveguru.test", g: "male", shift: "both", rate: 350, car: 3 },
+  { name: "Anita Varghese", email: "anita.instructor@driveguru.test", g: "female", shift: "evening", rate: 260, car: 4 },
+  { name: "Vikram Nair", email: "vikram.instructor@driveguru.test", g: "male", shift: "morning", rate: 300, car: 5 },
+  { name: "Sunita Kurup", email: "sunita.instructor@driveguru.test", g: "female", shift: "both", rate: 340, car: 7 },
+  { name: "Imran Koya", email: "imran.instructor@driveguru.test", g: "male", shift: "evening", rate: 250, car: 8 },
+  { name: "Ganesh Iyer", email: "ganesh.instructor@driveguru.test", g: "male", shift: "morning", rate: 270, car: 9 },
+  { name: "Nitin Mathew", email: "nitin.instructor@driveguru.test", g: "male", shift: "evening", rate: 290, car: 10 },
 ] as const;
 const SHIFT_WINDOW = { morning: [6 * 60, 13 * 60], evening: [13 * 60, 20 * 60], both: [6 * 60, 20 * 60] } as const;
 const ins = INSTRUCTORS.map((x, i) => ({ ...x, id: id(), lo: SHIFT_WINDOW[x.shift][0], hi: SHIFT_WINDOW[x.shift][1], phone: phone(100 + i) }));
@@ -142,9 +216,9 @@ const GANESH = 8; // on sick leave today
 
 await insertAll(users, [
   { id: adminId, name: "Admin", email: "admin@driveguru.test", role: "admin", passwordHash, phone: phone(1), gender: "male" },
-  ...ins.map((i) => ({
+  ...ins.map((i, ii) => ({
     id: i.id, name: i.name, email: i.email, role: "instructor", passwordHash, phone: i.phone, gender: i.g,
-    shift: i.shift, hourlyRateInr: i.rate, address: "Pune", dateOfBirth: `${now.getFullYear() - rint(28, 45)}-0${rint(1, 9)}-1${rint(0, 9)}`,
+    shift: i.shift, hourlyRateInr: i.rate, address: `${AREA_NAMES[ii % AREA_NAMES.length]}, Kodungallur`, dateOfBirth: `${now.getFullYear() - rint(28, 45)}-0${rint(1, 9)}-1${rint(0, 9)}`,
   })),
 ]);
 
@@ -157,8 +231,8 @@ const CAR7 = 6; // broken down today
 const CAR12 = 11; // spare car for lessons moved off Car 7
 type Veh = { id: string; name: string; type: "car" | "two_wheeler"; reg: string; odo: number };
 const VEH: Veh[] = [
-  ...CAR_MODELS.map((m, i): Veh => ({ id: id(), name: `Car ${i + 1} – ${m}`, type: "car", reg: `MH12DG${1100 + i * 37}`, odo: rint(24000, 68000) })),
-  ...SCOOTER_MODELS.map((m, i): Veh => ({ id: id(), name: `Scooter ${i + 1} – ${m}`, type: "two_wheeler", reg: `MH12FK${3400 + i * 41}`, odo: rint(9000, 31000) })),
+  ...CAR_MODELS.map((m, i): Veh => ({ id: id(), name: `Car ${i + 1} – ${m}`, type: "car", reg: `KL47D${1100 + i * 37}`, odo: rint(24000, 68000) })),
+  ...SCOOTER_MODELS.map((m, i): Veh => ({ id: id(), name: `Scooter ${i + 1} – ${m}`, type: "two_wheeler", reg: `KL47F${3400 + i * 41}`, odo: rint(9000, 31000) })),
 ];
 const veh = (i: number) => VEH[i]!;
 
@@ -179,7 +253,7 @@ VEH.forEach((v, i) => {
   });
 });
 
-await insertAll(vehicles, VEH.map((v, i) => ({
+const vehicleRows = VEH.map((v, i) => ({
   id: v.id, name: v.name, type: v.type, regNumber: v.reg,
   status: i === CAR7 ? "breakdown" : i === 17 ? "in_service" : "available",
   dualControl: v.type === "car", odometerKm: v.odo,
@@ -188,16 +262,18 @@ await insertAll(vehicles, VEH.map((v, i) => ({
   fitnessExpiresOn: v.type === "car" ? dstr(rint(200, 700)) : null,
   nextServiceDueOn: i === 2 ? dstr(5) : dstr(rint(25, 70)),
   contactUserId: adminId,
-})));
+  qrSecret: newQrSecret(),
+}));
+await insertAll(vehicles, vehicleRows);
 await insertAll(vehicleServices, serviceRows);
 await insertAll(fuelLogs, fuelRows);
 
 // Breakdowns: Car 7 is the lemon (open one today 06:15), Car 4 had a puncture.
 await insertAll(breakdowns, [
-  { vehicleId: veh(CAR7).id, reportedAt: at(0, 6, 15), description: "Engine overheating on Karve Road, coolant leak. Towed to garage.", repairCostInr: null, resolvedAt: null },
+  { vehicleId: veh(CAR7).id, reportedAt: at(0, 6, 15), description: "Engine overheating on the NH 66 bypass, coolant leak. Towed to garage.", repairCostInr: null, resolvedAt: null },
   { vehicleId: veh(CAR7).id, reportedAt: at(-22, 9, 40), description: "Clutch plate failure during lesson.", repairCostInr: 6200, resolvedAt: at(-20, 17) },
   { vehicleId: veh(CAR7).id, reportedAt: at(-41, 7, 5), description: "Battery dead, would not start.", repairCostInr: 3500, resolvedAt: at(-41, 12) },
-  { vehicleId: veh(3).id, reportedAt: at(-14, 16, 20), description: "Flat tyre punctured near Hadapsar.", repairCostInr: 400, resolvedAt: at(-14, 18) },
+  { vehicleId: veh(3).id, reportedAt: at(-14, 16, 20), description: "Flat tyre punctured near Kottappuram.", repairCostInr: 400, resolvedAt: at(-14, 18) },
 ].map((b, k) => ({ id: id(), reportedById: k === 0 ? ins[5]!.id : ins[k % 4]!.id, ...b })));
 
 // ---------------------------------------------------------------------------
@@ -248,7 +324,10 @@ type LessonRow = {
   id: string; enrollmentId: string | null; leadId: string | null; instructorId: string; vehicleId: string | null; kind: LessonKind;
   startsAt: Date; durationMinutes: number; status: "scheduled" | "completed" | "cancelled" | "no_show"; pickupAddress: string | null;
   priceInr: number | null; cancelledAt: Date | null; lateCancel: boolean; createdAt: Date;
-  studentKey: string; vehIdx: number | null;
+  studentKey: string; vehIdx: number | null; routeId: string | null;
+  pickupLat: number | null; pickupLng: number | null;
+  stopStatus: "pending" | "en_route" | "boarded" | "driving" | "driven" | "done" | "skipped"; boardedAt: Date | null;
+  driveStartedAt: Date | null; driveEndedAt: Date | null; droppedAt: Date | null;
 };
 const lessonRows: LessonRow[] = [];
 const noteRows: { lessonId: string; instructorId: string; skills: Record<string, number>; overall: number; remarks: string }[] = [];
@@ -313,7 +392,8 @@ function emit(o: {
   const row: LessonRow = {
     id: id(), enrollmentId: o.enr, leadId: o.lead ?? null, instructorId: ins[o.ins]!.id, vehicleId: o.veh !== null ? veh(o.veh).id : null, kind: o.kind,
     startsAt: start, durationMinutes: o.dur, status, pickupAddress: o.pickup ?? null, priceInr: o.price ?? null, cancelledAt, lateCancel,
-    createdAt: new Date(Math.min(start.getTime(), now.getTime()) - 3 * 86_400_000), studentKey: o.who, vehIdx: o.veh,
+    createdAt: new Date(Math.min(start.getTime(), now.getTime()) - 3 * 86_400_000), studentKey: o.who, vehIdx: o.veh, routeId: null,
+    pickupLat: null, pickupLng: null, stopStatus: "pending", boardedAt: null, driveStartedAt: null, driveEndedAt: null, droppedAt: null,
   };
   lessonRows.push(row);
   if (status === "completed") makeNote(row.id, row.instructorId, o.kind, o.course, o.progress, o.bias, o.weak);
@@ -333,50 +413,41 @@ type Spec = {
   pay: Pay; bal?: number; payAgo?: number; xpay?: Pay; pt?: "R" | "N1" | "N2";
   veh?: number; guardian?: boolean; weak?: boolean; docs?: "partial"; wantsF?: boolean;
 };
-const AREAS: Record<string, [string, string[]]> = {
-  Kothrud: ["411038", ["Karve Road", "Paud Road", "Bhusari Colony"]],
-  Baner: ["411045", ["Baner Road", "Pashan Link Road", "Sus Road"]],
-  Aundh: ["411007", ["ITI Road", "DP Road", "Parihar Chowk"]],
-  Hadapsar: ["411028", ["Magarpatta Road", "Solapur Road", "Fursungi"]],
-  "Viman Nagar": ["411014", ["Nagar Road", "Symbiosis Road", "Lunkad Gardens"]],
-};
-const SOCIETIES = ["Sai Residency", "Kumar Paradise", "Shreeji Heights", "Rohan Garden", "Gokul Apartments", "Silver Oak Society", "Ganesh Kunj", "Mont Vert"];
-
 const LEARNERS: Spec[] = [
   // Two-Wheeler
-  { name: "Priya Nair", g: "female", c: "TW", i: 1, a: "Baner", age: 19, lic: "la", llTest: 2, done: 2, past: [-5, -3], up: 3, fut: [0, 1, 3], td: 17.5, h: 17, pay: "H", pt: "N1", veh: 12 },
-  { name: "Omkar Phadke", g: "male", c: "TW", i: 7, a: "Hadapsar", age: 24, lic: "el", llAgo: 45, done: 12, up: 0, pay: "F", xpay: "U", veh: 13 },
-  { name: "Tanvi Joshi", g: "female", c: "TW", i: 4, a: "Kothrud", age: 20, lic: "d1", llAgo: 70, test: -21, done: 10, endDay: -23, floor: -40, up: 0, pay: "F", veh: 14 },
-  { name: "Harsh Agarwal", g: "male", c: "TW", i: 9, a: "Viman Nagar", age: 22, lic: "tf", llAgo: 80, test: -8, done: 12, endDay: -10, up: 0, pay: "F", xpay: "H", veh: 15 },
-  { name: "Sakshi Pawar", g: "female", c: "TW", i: 4, a: "Aundh", age: 17, lic: "la", llTest: 7, done: 4, up: 3, td: 15.5, pay: "H", guardian: true, docs: "partial", veh: 16, pt: "N1" },
-  { name: "Rutuja Shinde", g: "female", c: "TW", i: 6, a: "Baner", age: 19, lic: "p1", llAgo: 75, test: -4, done: 10, endDay: -7, up: 0, pay: "F", guardian: true, veh: 17 },
+  { name: "Priya Nair", g: "female", c: "TW", i: 1, a: "Sringapuram", age: 19, lic: "la", llTest: 2, done: 2, past: [-5, -3], up: 3, fut: [0, 1, 3], td: 17.5, h: 17, pay: "H", pt: "N1", veh: 12 },
+  { name: "Omkar Panicker", g: "male", c: "TW", i: 7, a: "Kottappuram", age: 24, lic: "el", llAgo: 45, done: 12, up: 0, pay: "F", xpay: "U", veh: 13 },
+  { name: "Anjana Menon", g: "female", c: "TW", i: 4, a: "Kodungallur town", age: 20, lic: "d1", llAgo: 70, test: -21, done: 10, endDay: -23, floor: -40, up: 0, pay: "F", veh: 14 },
+  { name: "Harikrishnan Nambiar", g: "male", c: "TW", i: 9, a: "Methala", age: 22, lic: "tf", llAgo: 80, test: -8, done: 12, endDay: -10, up: 0, pay: "F", xpay: "H", veh: 15 },
+  { name: "Sreelakshmi Pillai", g: "female", c: "TW", i: 4, a: "Lokamaleswaram", age: 17, lic: "la", llTest: 7, done: 4, up: 3, td: 15.5, pay: "H", guardian: true, docs: "partial", veh: 16, pt: "N1" },
+  { name: "Revathy Warrier", g: "female", c: "TW", i: 6, a: "Sringapuram", age: 19, lic: "p1", llAgo: 75, test: -4, done: 10, endDay: -7, up: 0, pay: "F", guardian: true, veh: 17 },
   // Refresher
-  { name: "Mahesh Rane", g: "male", c: "RF", i: 3, a: "Hadapsar", age: 41, done: 3, up: 1, fut: [0], td: 15, pay: "F", payAgo: 0, jn: 14 },
-  { name: "Sunil Kamble", g: "male", c: "RF", i: 5, a: "Kothrud", age: 38, done: 2, up: 2, pay: "F", jn: 10 },
-  { name: "Deepa Naik", g: "female", c: "RF", i: 2, a: "Aundh", age: 45, done: 4, up: 0, pay: "U", jn: 20, wantsF: true },
+  { name: "Mahesh Kurup", g: "male", c: "RF", i: 3, a: "Kottappuram", age: 41, done: 3, up: 1, fut: [0], td: 15, pay: "F", payAgo: 0, jn: 14 },
+  { name: "Sunil Thomas", g: "male", c: "RF", i: 5, a: "Kodungallur town", age: 38, done: 2, up: 2, pay: "F", jn: 10 },
+  { name: "Deepa Varghese", g: "female", c: "RF", i: 2, a: "Lokamaleswaram", age: 45, done: 4, up: 0, pay: "U", jn: 20, wantsF: true },
   // Car Learner
-  { name: "Yasin Khan", g: "male", c: "CL", i: 0, a: "Kothrud", age: 22, lic: "la", llTest: 4, done: 5, past: [-9, -7, -5, -3, -1], up: 4, fut: [0, 2, 4, 6], td: 11.5, h: 10, pay: "HB", bal: 6, jn: 10, pt: "N2" },
-  { name: "Neha Gokhale", g: "female", c: "CL", i: 0, a: "Aundh", age: 21, lic: "la", llTest: 6, done: 12, up: 4, td: 9, pay: "H", pt: "N2", weak: true, wantsF: true },
-  { name: "Aditya Kulkarni", g: "male", c: "CL", i: 3, a: "Hadapsar", age: 26, lic: "p1", llAgo: 75, test: -4, done: 20, endDay: -6, up: 0, pay: "F" },
-  { name: "Pooja Mehta", g: "female", c: "CL", i: 6, a: "Viman Nagar", age: 29, lic: "ex", llAgo: 168, done: 14, late: 1, up: 3, td: 8, pay: "HB", bal: 12, wantsF: true },
-  { name: "Rohan Iyer", g: "male", c: "CL", i: 5, a: "Kothrud", age: 23, lic: "la", llTest: 3, done: 6, up: 3, fut: [0, 2, 4], td: 10, pay: "H", pt: "R", veh: CAR7 },
-  { name: "Siddharth Bhosale", g: "male", c: "CL", i: GANESH, a: "Aundh", age: 25, lic: "li", llAgo: 20, done: 8, up: 3, fut: [0, 1, 3], td: 9, pay: "H" },
-  { name: "Ishaan Chavan", g: "male", c: "CL", i: 1, a: "Baner", age: 18, lic: "tb", llAgo: 70, test: 3, done: 18, up: 2, td: 16, pay: "F", guardian: true },
-  { name: "Ananya Rao", g: "female", c: "CL", i: 2, a: "Aundh", age: 27, lic: "ex", llAgo: 172, done: 16, up: 3, td: 7, pay: "H", wantsF: true },
-  { name: "Karan Malhotra", g: "male", c: "CL", i: 9, a: "Viman Nagar", age: 31, lic: "la", llTest: 7, done: 7, late: 1, up: 3, td: 17, pay: "H", pt: "N1" },
-  { name: "Mira Sathe", g: "female", c: "CL", i: 4, a: "Kothrud", age: 24, lic: "p2", llAgo: 80, test: -3, done: 23, endDay: -5, up: 0, pay: "F", xpay: "F", wantsF: true },
+  { name: "Yasin Khan", g: "male", c: "CL", i: 0, a: "Kodungallur town", age: 22, lic: "la", llTest: 4, done: 5, past: [-9, -7, -5, -3, -1], up: 4, fut: [0, 2, 4, 6], td: 11.5, h: 10, pay: "HB", bal: 6, jn: 10, pt: "N2" },
+  { name: "Neha Krishnan", g: "female", c: "CL", i: 0, a: "Lokamaleswaram", age: 21, lic: "la", llTest: 6, done: 12, up: 4, td: 9, pay: "H", pt: "N2", weak: true, wantsF: true },
+  { name: "Adithyan Menon", g: "male", c: "CL", i: 0, a: "Kottappuram", age: 26, lic: "p1", llAgo: 75, test: -4, done: 20, endDay: -6, up: 0, pay: "F" },
+  { name: "Pooja Mathew", g: "female", c: "CL", i: 2, a: "Methala", age: 29, lic: "ex", llAgo: 168, done: 14, late: 1, up: 3, td: 8, pay: "HB", bal: 12, wantsF: true },
+  { name: "Rohan Iyer", g: "male", c: "CL", i: 8, a: "Kodungallur town", age: 23, lic: "la", llTest: 3, done: 6, up: 3, fut: [0, 2, 4], td: 10, pay: "H", pt: "R", veh: CAR7 },
+  { name: "Sidharth Nair", g: "male", c: "CL", i: GANESH, a: "Lokamaleswaram", age: 25, lic: "li", llAgo: 20, done: 8, up: 3, fut: [0, 1, 3], td: 9, pay: "H" },
+  { name: "Ishaan Kurian", g: "male", c: "CL", i: 1, a: "Sringapuram", age: 18, lic: "tb", llAgo: 70, test: 3, done: 18, up: 2, td: 16, pay: "F", guardian: true },
+  { name: "Ananya Menon", g: "female", c: "CL", i: 2, a: "Lokamaleswaram", age: 27, lic: "ex", llAgo: 172, done: 16, up: 3, td: 7, pay: "H", wantsF: true },
+  { name: "Karthik Varma", g: "male", c: "CL", i: 1, a: "Methala", age: 31, lic: "la", llTest: 7, done: 7, late: 1, up: 3, td: 17, pay: "H", pt: "N1" },
+  { name: "Mira Pillai", g: "female", c: "CL", i: 4, a: "Kodungallur town", age: 24, lic: "p2", llAgo: 80, test: -3, done: 23, endDay: -5, up: 0, pay: "F", xpay: "F", wantsF: true },
   // Car + Licence
-  { name: "Vedant Gupta", g: "male", c: "CP", i: 3, a: "Kothrud", age: 28, lic: "la", llTest: 5, done: 10, late: 2, up: 3, td: 9.5, pay: "HB", bal: 0, jn: 30, pt: "R" },
-  { name: "Shruti Kale", g: "female", c: "CP", i: 6, a: "Baner", age: 18, lic: "la", llTest: 1, done: 9, up: 3, td: 11, pay: "H", guardian: true, pt: "N1", wantsF: true },
-  { name: "Arjun Reddy", g: "male", c: "CP", i: 7, a: "Hadapsar", age: 30, lic: "la", llTest: 6, done: 5, late: 1, up: 4, td: 14, pay: "H", pt: "R", docs: "partial" },
-  { name: "Kavya Sharma", g: "female", c: "CP", i: 0, a: "Aundh", age: 25, lic: "la", llTest: 4, done: 13, ok: 1, up: 3, td: 7.5, pay: "F", pt: "R", wantsF: true },
-  { name: "Nikhil Salunkhe", g: "male", c: "CP", i: 5, a: "Viman Nagar", age: 27, lic: "el", llAgo: 38, done: 11, ok: 1, up: 3, td: 8, pay: "HB", bal: 4 },
-  { name: "Riya Bansal", g: "female", c: "CP", i: 4, a: "Baner", age: 22, lic: "tb", llAgo: 70, test: 5, done: 19, late: 1, up: 0, pay: "HB", bal: 2, wantsF: true },
-  { name: "Yash Wagh", g: "male", c: "CP", i: 1, a: "Hadapsar", age: 20, lic: "el", llAgo: 33, done: 6, ns: 1, up: 3, td: 15, pay: "H" },
-  { name: "Tejas Mane", g: "male", c: "CP", i: 9, a: "Kothrud", age: 33, lic: "tb", llAgo: 90, test: 7, done: 20, up: 0, pay: "HB", bal: 8 },
-  { name: "Gauri Thakur", g: "female", c: "CP", i: 2, a: "Aundh", age: 20, lic: "dp", done: 1, past: [-1], up: 3, fut: [2, 4, 7], pay: "H", jn: 2, guardian: true, wantsF: true },
-  { name: "Pranav Ghate", g: "male", c: "CP", i: 7, a: "Viman Nagar", age: 19, lic: "dc", done: 0, up: 3, fut: [2, 4, 6], pay: "H", jn: 0, guardian: true },
-  { name: "Sanjana Kelkar", g: "female", c: "CP", i: 6, a: "Aundh", age: 26, lic: "d1", llAgo: 90, test: -20, done: 20, endDay: -22, floor: -48, up: 0, pay: "F", wantsF: true },
+  { name: "Vishnu Prasad", g: "male", c: "CP", i: 9, a: "Kodungallur town", age: 28, lic: "la", llTest: 5, done: 10, late: 2, up: 3, td: 9.5, pay: "HB", bal: 0, jn: 30, pt: "R" },
+  { name: "Shruthi Menon", g: "female", c: "CP", i: 2, a: "Sringapuram", age: 18, lic: "la", llTest: 1, done: 9, up: 3, td: 11, pay: "H", guardian: true, pt: "N1", wantsF: true },
+  { name: "Arjun Nambiar", g: "male", c: "CP", i: 9, a: "Kottappuram", age: 30, lic: "la", llTest: 6, done: 5, late: 1, up: 4, td: 14, pay: "H", pt: "R", docs: "partial" },
+  { name: "Kavya Warrier", g: "female", c: "CP", i: 0, a: "Lokamaleswaram", age: 25, lic: "la", llTest: 4, done: 13, ok: 1, up: 3, td: 7.5, pay: "F", pt: "R", wantsF: true },
+  { name: "Nikhil Joseph", g: "male", c: "CP", i: 9, a: "Methala", age: 27, lic: "el", llAgo: 38, done: 11, ok: 1, up: 3, td: 8, pay: "HB", bal: 4 },
+  { name: "Riya Thomas", g: "female", c: "CP", i: 9, a: "Sringapuram", age: 22, lic: "tb", llAgo: 70, test: 5, done: 19, late: 1, up: 3, pay: "HB", bal: 2 },
+  { name: "Yadhu Krishnan", g: "male", c: "CP", i: 1, a: "Kottappuram", age: 20, lic: "el", llAgo: 33, done: 6, ns: 1, up: 3, td: 15, pay: "H" },
+  { name: "Thejus Mathew", g: "male", c: "CP", i: 4, a: "Kodungallur town", age: 33, lic: "tb", llAgo: 90, test: 7, done: 20, up: 0, pay: "HB", bal: 8 },
+  { name: "Gouri Nair", g: "female", c: "CP", i: 2, a: "Lokamaleswaram", age: 20, lic: "dp", done: 1, past: [-1], up: 3, fut: [2, 4, 7], pay: "H", jn: 2, guardian: true, wantsF: true },
+  { name: "Pranav Kurup", g: "male", c: "CP", i: 8, a: "Methala", age: 19, lic: "dc", done: 0, up: 3, fut: [2, 4, 6], pay: "H", jn: 0, guardian: true },
+  { name: "Sanjana Das", g: "female", c: "CP", i: 4, a: "Lokamaleswaram", age: 26, lic: "d1", llAgo: 90, test: -20, done: 20, endDay: -22, floor: -48, up: 0, pay: "F", wantsF: true },
 ];
 
 const GUARDIAN_FIRST = ["Suresh", "Ramesh", "Anil", "Prakash", "Sunil", "Vijay"];
@@ -387,12 +458,26 @@ const nextMethod = () => METHODS[methodI++ % METHODS.length]!;
 type InvSpec = { key: string; studentId: string; enrollmentId: string; issuedAt: Date; lines: Line[]; dueOn: string | null };
 const invSpecs: InvSpec[] = [];
 
-const userRows: unknown[] = [];
-const enrollmentRows: unknown[] = [];
+const userRows: Record<string, unknown>[] = [];
+const enrollmentRows: Record<string, unknown>[] = [];
 const docRows: unknown[] = [];
 const caseRows: unknown[] = [];
 const testRows: unknown[] = [];
+const locs = new Map<string, Loc>();
 const studentInfo: { name: string; id: string; jn: number; course: CourseKey; ins: number; vehIdx: number | null; firstName: string; spec: Spec; enrId: string; address: string }[] = [];
+
+// Today's two cars out. Whichever shift is on now gets them: the first route is mid-way through its turns
+// (two learners driven, one driving, one boarded), the second has just left the school. Their lessons are timed
+// around "now" so the demo makes sense whenever the seed is run; outside working hours the statuses are set anyway.
+const nowMin = now.getHours() * 60 + now.getMinutes();
+const eveningNow = nowMin >= 13 * 60;
+const HERO1 = eveningNow ? 9 : 2; // Nitin / Meera: 4 learners
+const HERO2 = eveningNow ? 1 : 0; // Sam / Dawn: 3 learners
+const floor5m = Math.floor(nowMin / 5) * 5;
+const routeBase = new Map<number, number>(); // minute of day at which an instructor's first turn starts
+const fitsShift = (start: number, turns: number, i: number) => start >= ins[i]!.lo + 35 && start + turns * 45 <= ins[i]!.hi;
+if (fitsShift(floor5m - 100, 4, HERO1)) routeBase.set(HERO1, floor5m - 100); // the third turn began ten minutes ago
+if (fitsShift(floor5m + 25, 3, HERO2)) routeBase.set(HERO2, floor5m + 25); // the car left the school a few minutes ago
 
 const genDays = (n: number, endDay: number, floor: number): number[] => {
   const window: number[] = [];
@@ -411,7 +496,11 @@ LEARNERS.forEach((s, k) => {
   const enrId = id();
   const firstName = s.name.split(" ")[0]!;
   const I = ins[s.i]!;
-  const address = `${rint(2, 41)}/${rint(1, 9)}, ${pick(SOCIETIES)}, ${pick(AREAS[s.a]![1])}, ${s.a}, Pune ${AREAS[s.a]![0]}`;
+  // Half the learners live where the table says; the rest are spread over the other localities. The route
+  // pass below moves the ones with a pickup today so each instructor's morning follows the map.
+  const loc = locate(k % 2 === 0 ? s.a : AREA_LOOP[(k * 3) % AREA_LOOP.length]!);
+  const address = loc.address;
+  locs.set(studentId, loc);
   const guardianFirst = GUARDIAN_FIRST[k % GUARDIAN_FIRST.length]!;
   userRows.push({
     id: studentId, name: s.name, email: `${firstName.toLowerCase()}.student@driveguru.test`, role: "student", passwordHash,
@@ -420,7 +509,10 @@ LEARNERS.forEach((s, k) => {
   });
 
   const vehIdx: number | null = s.veh ?? (s.c === "TW" ? 12 + (k % 6) : I.car);
-  const h0 = s.h ?? (I.shift === "morning" ? 7 + (k % 5) : I.shift === "evening" ? 15 + (k % 4) : 8 + (k % 8));
+  // Learners with a pickup follow one rota per instructor: a lesson on every other day, one turn after the other
+  // (back to back, 45 minutes each), so each route day carries the instructor's whole round (see routeDay below).
+  const rota = course.includesPickup ? LEARNERS.filter((x) => x.i === s.i && COURSES[x.c].includesPickup).indexOf(s) : -1;
+  const h0 = rota >= 0 ? ((routeBase.get(s.i) ?? (I.shift === "evening" ? 14 * 60 : 7 * 60)) + rota * 45) / 60 : s.h ?? (I.shift === "morning" ? 7 + (k % 5) : I.shift === "evening" ? 15 + (k % 4) : 8 + (k % 8));
   const dur = course.lessonMinutes;
   const late = s.late ?? 0;
   const ok = s.ok ?? 0;
@@ -428,7 +520,18 @@ LEARNERS.forEach((s, k) => {
 
   // Past lessons (chronological). Cancel/no-show slots sit in the middle, never last.
   const n = s.past?.length ?? s.done + late + ok + ns;
-  const days = s.past ?? genDays(n, s.endDay ?? -1, s.floor ?? -30);
+  const usedDays = new Set<number>();
+  /** Pickup learners only have lessons on route days (even offsets from today); simulator sessions go on the days in between. */
+  const routeDay = (d: number, sim = false): number => {
+    if (rota < 0) return d;
+    let t = d % 2 === 0 ? d : d - 1;
+    if (sim) return t + 1;
+    while (usedDays.has(t)) t += d > 0 ? 2 : -2;
+    usedDays.add(t);
+    return t;
+  };
+  const rawDays = s.past ?? genDays(n, s.endDay ?? -1, s.floor ?? -30);
+  const days = rota < 0 ? rawDays : rawDays.map((d) => Math.min(-2, d)).map((d) => routeDay(d)).sort((a, b) => a - b);
   const types: LessonType[] = days.map(() => "done");
   const specials: LessonType[] = [...Array(late).fill("late"), ...Array(ok).fill("ok"), ...Array(ns).fill("ns")];
   specials.forEach((t, x) => {
@@ -453,7 +556,7 @@ LEARNERS.forEach((s, k) => {
     const counts = type === "done" || type === "late";
     const kind = lessonKind(counted);
     const row = emit({
-      enr: enrId, ins: s.i, veh: kind === "simulator" ? null : vehIdx, who: studentId, day, h: h0, dur, kind, type, pickup: kind === "simulator" ? null : pickup,
+      enr: enrId, ins: s.i, veh: kind === "simulator" ? null : vehIdx, who: studentId, day: kind === "simulator" ? routeDay(day, true) : day, h: h0, dur, kind, type, pickup: kind === "simulator" ? null : pickup,
       price: kind === "extra" ? EXTRA_PRICE : kind === "refresher" ? course.priceInr : null, course: s.c, progress: counted / total, bias, weak: !!s.weak,
     });
     if (counts) counted++;
@@ -465,14 +568,17 @@ LEARNERS.forEach((s, k) => {
   });
 
   // Upcoming lessons.
-  const futDays = s.fut ?? (s.td !== undefined ? [0, 2, 4, 6, 9].slice(0, s.up) : [1 + (k % 2), 3 + (k % 2), 5, 8, 9].slice(0, s.up));
-  futDays.slice(0, s.up).forEach((day) => {
-    const kind = lessonKind(counted);
+  const futDays = rota >= 0 ? [0, 2, 4, 6, 8] : s.fut ?? (s.td !== undefined ? [0, 2, 4, 6, 9].slice(0, s.up) : [1 + (k % 2), 3 + (k % 2), 5, 8, 9].slice(0, s.up));
+  futDays.slice(0, s.up).forEach((day0) => {
+    // Today's lesson is a drive (a simulator session would take the learner off the route).
+    const kind0 = lessonKind(counted);
+    const kind: LessonKind = rota >= 0 && day0 === 0 && kind0 === "simulator" ? "course" : kind0;
+    const day = kind === "simulator" ? routeDay(day0, true) : day0;
     const today = day === 0;
     // Car 7 is out of action after today: later lessons move to the spare car.
     const v = vehIdx === CAR7 && day > 0 ? CAR12 : vehIdx;
     emit({
-      enr: enrId, ins: s.i, veh: kind === "simulator" ? null : v, who: studentId, day, h: today && s.td !== undefined ? s.td : h0, dur, kind, type: "future",
+      enr: enrId, ins: s.i, veh: kind === "simulator" ? null : v, who: studentId, day, h: today && s.td !== undefined && rota < 0 ? s.td : h0, dur, kind, type: "future",
       pickup: kind === "simulator" ? null : pickup, price: kind === "extra" ? EXTRA_PRICE : kind === "refresher" ? course.priceInr : null, course: s.c, progress: 0, bias: 0, weak: false,
     });
     counted++;
@@ -523,10 +629,10 @@ LEARNERS.forEach((s, k) => {
   // Licence case.
   if (lic) {
     const base = { id: id(), studentId, updatedAt: past(at(-1, 11)) };
-    const num = (x: number) => `MH12/${String(x).padStart(7, "0")}/${now.getFullYear()}`;
+    const num = (x: number) => `KL47/${String(x).padStart(7, "0")}/${now.getFullYear()}`;
     if (lic === "dp") caseRows.push({ ...base, stage: "docs_pending", notes: "Address proof and photo still to be submitted." });
     else if (lic === "dc") caseRows.push({ ...base, stage: "docs_collected", notes: "Documents received, LL application to be filed." });
-    else if (lic === "la") caseRows.push({ ...base, stage: "ll_applied", testDate: dstr(s.llTest!), notes: `LL online test booked for ${dstr(s.llTest!)} (Pune RTO). Practise the mock tests before then.` });
+    else if (lic === "la") caseRows.push({ ...base, stage: "ll_applied", testDate: dstr(s.llTest!), notes: `LL online test booked for ${dstr(s.llTest!)} (Kodungallur Sub RTO). Practise the mock tests before then.` });
     else {
       const llIssuedOn = dstr(-s.llAgo!);
       const dates = learnerLicenceDates(llIssuedOn);
@@ -538,7 +644,7 @@ LEARNERS.forEach((s, k) => {
       else if (lic === "tf") caseRows.push({ ...common, stage: "test_failed", testDate: dstr(s.test!), attempts: 1, notes: "Failed on reverse parking. Re-test after extra practice." });
       else if (lic === "p1") caseRows.push({ ...common, stage: "test_passed", testDate: dstr(s.test!), attempts: 1, notes: "Passed on the first attempt. DL to be dispatched." });
       else if (lic === "p2") caseRows.push({ ...common, stage: "test_passed", testDate: dstr(s.test!), attempts: 2, notes: `Failed first attempt on ${dstr(s.test! - 9)}, passed the second.` });
-      else caseRows.push({ ...common, stage: "dl_issued", testDate: dstr(s.test!), attempts: 1, dlNumber: `MH1220${now.getFullYear()}${String(700000 + k * 91)}`, notes: "Passed first time. DL issued." });
+      else caseRows.push({ ...common, stage: "dl_issued", testDate: dstr(s.test!), attempts: 1, dlNumber: `KL4720${now.getFullYear()}${String(700000 + k * 91)}`, notes: "Passed first time. DL issued." });
     }
   }
 
@@ -549,6 +655,113 @@ LEARNERS.forEach((s, k) => {
     scores.forEach((score, x) => testRows.push({ id: id(), studentId, score, total: 15, takenAt: at(-(scores.length - x) * 2, 19, 10) }));
   }
 });
+
+// ---------------------------------------------------------------------------
+// Pickup points and routes. Learners with a pickup walk once round the school in the order of their
+// instructor's rota, so every route is a believable loop on the map. Then every point is written to the user,
+// enrolment and lessons (and checked against the 10 km radius), and routes that would be too thin are dropped.
+// ---------------------------------------------------------------------------
+const MAX_STOPS = MAX_RIDERS;
+const minutes = (n: number) => n * 60_000;
+const roadPickup = (l: LessonRow) => l.pickupAddress !== null && l.kind !== "simulator" && l.kind !== "theory" && l.status !== "cancelled";
+const todayKey = ymd(at(0, 12));
+const shiftKey = (d: Date) => (d.getHours() < 13 ? "morning" : "evening");
+LEARNERS.map((spec, k) => ({ spec, k }))
+  .filter(({ spec }) => COURSES[spec.c].includesPickup)
+  .sort((x, y) => x.spec.i - y.spec.i || x.k - y.k)
+  .forEach(({ k }, c) => locs.set(studentInfo[k]!.id, locate(AREA_LOOP[c % AREA_LOOP.length]!)));
+for (const u of userRows) {
+  const loc = locs.get(u.id as string)!;
+  u.address = loc.address;
+  u.homeLat = inArea({ lat: loc.lat, lng: loc.lng }, `${u.name as string} (home)`).lat;
+  u.homeLng = loc.lng;
+}
+for (const e of enrollmentRows) {
+  if (!e.pickupAddress) continue;
+  const loc = locs.get(e.studentId as string)!;
+  e.pickupAddress = loc.address;
+  e.pickupLat = loc.lat;
+  e.pickupLng = loc.lng;
+  e.outsideAreaOverride = false;
+}
+for (const l of lessonRows) {
+  const loc = locs.get(l.studentKey);
+  if (!loc || !l.pickupAddress) continue;
+  l.pickupAddress = loc.address;
+  l.pickupLat = inArea({ lat: loc.lat, lng: loc.lng }, "a lesson pickup").lat;
+  l.pickupLng = loc.lng;
+}
+for (const info of studentInfo) info.address = locs.get(info.id)!.address;
+
+// A route (one instructor, one shift, one day) carries 3 to 6 learners. A day with fewer is not a route: those
+// learners come to the school that day (no pickup on the lesson). More than 6 would be split by the admin; the seed trims.
+const dayRoutes = () => {
+  const groups = new Map<string, LessonRow[]>();
+  for (const l of lessonRows) {
+    if (!roadPickup(l)) continue;
+    const key = `${ymd(l.startsAt)}|${l.instructorId}|${shiftKey(l.startsAt)}`;
+    groups.set(key, [...(groups.get(key) ?? []), l]);
+  }
+  for (const g of groups.values()) g.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  return groups;
+};
+for (const group of dayRoutes().values()) {
+  const drop = group.length < MIN_STOPS ? group : group.slice(MAX_STOPS);
+  for (const l of drop) Object.assign(l, { pickupAddress: null, pickupLat: null, pickupLng: null });
+}
+
+// One car per route, and the turns strictly back to back (each starts when the one before ends). The nudges of the
+// scheduler leave small gaps, so each route is re-timed from its first turn (or back from its last); a route that
+// cannot be re-timed without a clash is not a route (its learners come to the school).
+const insIdx = (l: LessonRow) => ins.findIndex((i) => i.id === l.instructorId);
+const BLOCKED = LEAVES.filter((l) => l.block).map((l) => ({ id: ins[l.instructor]!.id, from: at(l.from, 0).getTime(), to: at(l.to, 23, 59).getTime() }));
+const carOf = (g: LessonRow[]) => (ymd(g[0]!.startsAt) === todayKey && g[0]!.instructorId === ins[GANESH]!.id ? CAR7 : ins[insIdx(g[0]!)]!.car);
+const retime = (g: LessonRow[], startMs: number): boolean => {
+  const I = ins[insIdx(g[0]!)]!;
+  const own = new Set(g);
+  const key = shiftKey(g[0]!.startsAt);
+  let t = startMs;
+  for (const l of g) {
+    const s = t;
+    const e = t + minutes(l.durationMinutes);
+    const m = new Date(s).getHours() * 60 + new Date(s).getMinutes();
+    if (m < I.lo || m + l.durationMinutes > I.hi || shiftKey(new Date(s)) !== key) return false;
+    if (key === "morning" && m + l.durationMinutes > 13 * 60) return false;
+    if (BLOCKED.some((b) => b.id === l.instructorId && s < b.to && b.from < e)) return false;
+    if (lessonRows.some((o) => !own.has(o) && (o.instructorId === l.instructorId || (l.vehicleId !== null && o.vehicleId === l.vehicleId) || o.studentKey === l.studentKey) && s < o.startsAt.getTime() + minutes(o.durationMinutes) && o.startsAt.getTime() < e)) return false;
+    t = e;
+  }
+  return true;
+};
+for (const g of dayRoutes().values()) {
+  const carIdx = carOf(g);
+  for (const l of g) Object.assign(l, { vehicleId: veh(carIdx).id, vehIdx: carIdx });
+  const total = g.reduce((sum, l) => sum + minutes(l.durationMinutes), 0);
+  const first = g[0]!.startsAt.getTime();
+  const tight = g.every((l, i) => i === 0 || l.startsAt.getTime() === g[i - 1]!.startsAt.getTime() + minutes(g[i - 1]!.durationMinutes));
+  const anchor = tight ? first : [first, g.at(-1)!.startsAt.getTime() + minutes(g.at(-1)!.durationMinutes) - total].find((a) => retime(g, a));
+  if (anchor === undefined) {
+    for (const l of g) Object.assign(l, { pickupAddress: null, pickupLat: null, pickupLng: null });
+    continue;
+  }
+  let t = anchor;
+  for (const l of g) {
+    l.startsAt = new Date(t);
+    t += minutes(l.durationMinutes);
+    const a = l.startsAt.getTime();
+    for (const k of [`i:${l.instructorId}`, `l:${l.studentKey}`, `v:${l.vehicleId}`]) mark(k, a, t);
+    // A shifted turn can cross "now": keep status and notes in step.
+    if (l.status === "completed" && t > now.getTime()) {
+      l.status = "scheduled";
+      const n = noteRows.findIndex((x) => x.lessonId === l.id);
+      if (n >= 0) noteRows.splice(n, 1);
+    } else if (l.status === "scheduled" && t <= now.getTime() && !(l.instructorId === ins[GANESH]!.id && ymd(l.startsAt) <= ymd(at(1, 0)) && ymd(l.startsAt) >= todayKey)) {
+      l.status = "completed";
+      makeNote(l.id, l.instructorId, l.kind, "CL", 0.5, 0, false);
+    }
+  }
+}
+const todayGroups = new Map([...dayRoutes()].filter(([key]) => key.startsWith(todayKey)));
 
 // Payment plans per course invoice.
 const payPlan = new Map<string, { ago: number; amount: number }[]>();
@@ -607,39 +820,53 @@ await insertAll(invoiceItems, itemRows);
 await insertAll(payments, paymentRows);
 
 // ---------------------------------------------------------------------------
-// Leads (30): 6 converted (linked to recent learners), 4 trial booked, 8 contacted, 7 new, 5 lost
+// Leads (32): 6 converted (linked to recent learners), 4 trial booked, 8 contacted, 9 new (2 outside the service area), 5 lost
 // ---------------------------------------------------------------------------
 type LeadStatus = "new" | "contacted" | "trial_booked" | "converted" | "lost";
 type Source = "call" | "walk_in" | "whatsapp" | "website" | "referral";
 const leadRows: Record<string, unknown>[] = [];
 const byName = (n: string) => studentInfo.find((s) => s.name === n)!;
-const addLead = (o: { name: string; phoneNo?: string; source: Source; course: CourseKey; status: LeadStatus; ago: number; follow?: number | null; studentId?: string; notes?: string; lic?: boolean; femaleIns?: boolean }) => {
+/** Enquiries from beyond the 10 km radius: the admin form refuses these unless "Allow outside service area" is ticked. */
+const OUTSIDE = {
+  irinjalakuda: { address: "Near the bus stand, Irinjalakuda, Thrissur 680121", lat: 10.3407, lng: 76.2146 },
+  chalakudy: { address: "Pottah Junction, Chalakudy, Thrissur 680307", lat: 10.3077, lng: 76.3326 },
+} as const;
+const outsideLeadIds = new Set<string>();
+const addLead = (o: { name: string; phoneNo?: string; source: Source; course: CourseKey; status: LeadStatus; ago: number; follow?: number | null; studentId?: string; notes?: string; lic?: boolean; femaleIns?: boolean; outside?: keyof typeof OUTSIDE }) => {
   const course = COURSES[o.course];
   const leadId = id();
+  // Where they want to be picked up: their learner's home when converted, a far-away address for the refusal demo, else a random locality.
+  const place = o.outside
+    ? OUTSIDE[o.outside]
+    : course.includesPickup
+      ? (o.studentId ? locs.get(o.studentId)! : locate(AREA_NAMES[Math.floor(jr() * AREA_NAMES.length)]!))
+      : null;
+  if (o.outside) outsideLeadIds.add(leadId);
+  else if (place) inArea(place, `enquiry ${o.name}`);
   leadRows.push({
     id: leadId, name: o.name, phone: o.phoneNo ?? phone(400 + leadRows.length), email: leadRows.length % 3 === 0 ? `${o.name.split(" ")[0]!.toLowerCase()}@example.com` : null,
     source: o.source, vehicleType: course.vehicleType, courseId: course.id, hasLearnerLicence: o.lic ?? false,
-    pickupAddress: course.includesPickup ? `${pick(AREAS[pick(Object.keys(AREAS))]![1])}, Pune` : null, preferredTime: pick(["07:00", "08:30", "10:00", "17:00", "18:30"]),
+    pickupAddress: place ? place.address : null, pickupLat: place ? place.lat : null, pickupLng: place ? place.lng : null, outsideAreaOverride: false, preferredTime: pick(["07:00", "08:30", "10:00", "17:00", "18:30"]),
     wantsFemaleInstructor: o.femaleIns ?? false, notes: o.notes ?? null, status: o.status, followUpOn: o.follow === undefined || o.follow === null ? null : dstr(o.follow),
     studentId: o.studentId ?? null, createdAt: past(at(-o.ago, 11, rint(0, 40))),
   });
   return leadId;
 };
 const SRC: Source[] = ["call", "walk_in", "whatsapp", "website", "referral"];
-(["Gauri Thakur", "Pranav Ghate", "Yash Wagh", "Sakshi Pawar", "Karan Malhotra", "Shruti Kale"] as const).forEach((n, x) => {
+(["Gouri Nair", "Pranav Kurup", "Yadhu Krishnan", "Sreelakshmi Pillai", "Karthik Varma", "Shruthi Menon"] as const).forEach((n, x) => {
   const st = byName(n);
   const lead = addLead({ name: n, phoneNo: phone(200 + LEARNERS.findIndex((l) => l.name === n)), source: SRC[x % 5]!, course: st.course, status: "converted", ago: Math.min(44, st.jn + rint(3, 9)), studentId: st.id, notes: "Enrolled after the enquiry.", femaleIns: st.spec.g === "female" });
   // Yash and Karan had a trial lesson before joining.
-  if ((n === "Yash Wagh" || n === "Karan Malhotra") && st.jn + 4 <= 30) {
+  if ((n === "Yadhu Krishnan" || n === "Karthik Varma") && st.jn + 4 <= 30) {
     const row = emit({ enr: null, lead, ins: st.ins, veh: st.vehIdx, who: lead, day: -(st.jn + 4), h: ins[st.ins]!.shift === "evening" ? 16 : 9, dur: COURSES[st.course].lessonMinutes, kind: "trial", type: "future", course: st.course, progress: 0.1, bias: 0, weak: false });
     if (row) row.leadId = lead;
   }
 });
 const TRIALS = [
-  { name: "Kunal Pandit", source: "call", course: "CL", ago: 6, follow: 0, ins: 3, day: 1, h: 10 },
-  { name: "Ritika Deshmukh", source: "whatsapp", course: "TW", ago: 4, follow: 1, ins: 7, day: 2, h: 16 },
-  { name: "Amit Wadekar", source: "walk_in", course: "CP", ago: 3, follow: 0, ins: 2, day: 3, h: 8 },
-  { name: "Jyoti Sonawane", source: "website", course: "CL", ago: 8, follow: null, ins: 5, day: 1, h: 9 },
+  { name: "Kiran Das", source: "call", course: "CL", ago: 6, follow: 0, ins: 3, day: 1, h: 10 },
+  { name: "Ridhima Nair", source: "whatsapp", course: "TW", ago: 4, follow: 1, ins: 7, day: 2, h: 16 },
+  { name: "Amal Jose", source: "walk_in", course: "CP", ago: 3, follow: 0, ins: 2, day: 3, h: 8 },
+  { name: "Jyothi Lal", source: "website", course: "CL", ago: 8, follow: null, ins: 5, day: 1, h: 9 },
 ] as const;
 let trialScooter = 12;
 for (const t of TRIALS) {
@@ -648,39 +875,247 @@ for (const t of TRIALS) {
   const row = emit({ enr: null, lead, ins: t.ins, veh: v, who: lead, day: t.day, h: t.h, dur: COURSES[t.course].lessonMinutes, kind: "trial", type: "future", course: t.course, progress: 0, bias: 0, weak: false });
   if (row) row.leadId = lead;
 }
-const OTHERS: { name: string; source: Source; course: CourseKey; status: LeadStatus; ago: number; follow: number | null; notes?: string }[] = [
-  { name: "Rajesh Patil", source: "call", course: "CL", status: "contacted", ago: 12, follow: 0, notes: "Wants weekend slots." },
-  { name: "Sneha Bapat", source: "website", course: "TW", status: "contacted", ago: 9, follow: 0 },
-  { name: "Manish Dhumal", source: "whatsapp", course: "CP", status: "contacted", ago: 15, follow: -1, notes: "Asked for fee instalments." },
-  { name: "Pallavi Ranade", source: "referral", course: "CL", status: "contacted", ago: 20, follow: 2, notes: "Referred by Mira." },
-  { name: "Farhan Sayyed", source: "walk_in", course: "CP", status: "contacted", ago: 18, follow: -2 },
-  { name: "Divya Lokhande", source: "call", course: "RF", status: "contacted", ago: 25, follow: 1, notes: "Has LL, scared of highways." },
-  { name: "Akash More", source: "whatsapp", course: "TW", status: "contacted", ago: 7, follow: 3 },
-  { name: "Varsha Jagtap", source: "website", course: "CL", status: "contacted", ago: 30, follow: -3 },
-  { name: "Chetan Surve", source: "call", course: "CP", status: "new", ago: 0, follow: 0 },
-  { name: "Isha Kadam", source: "whatsapp", course: "CL", status: "new", ago: 1, follow: 0, notes: "Prefers a female instructor." },
-  { name: "Tushar Gaikwad", source: "website", course: "TW", status: "new", ago: 1, follow: 1 },
-  { name: "Namrata Deo", source: "walk_in", course: "CL", status: "new", ago: 2, follow: 0 },
-  { name: "Sagar Bhalerao", source: "referral", course: "CP", status: "new", ago: 2, follow: null },
-  { name: "Mrunal Apte", source: "call", course: "RF", status: "new", ago: 3, follow: null },
-  { name: "Hemant Kulthe", source: "whatsapp", course: "CL", status: "new", ago: 0, follow: 0 },
-  { name: "Vinay Gaikwad", source: "call", course: "CL", status: "lost", ago: 40, follow: null, notes: "Joined another school." },
-  { name: "Pratik Jadhav", source: "website", course: "TW", status: "lost", ago: 35, follow: null, notes: "Price too high." },
-  { name: "Shweta Ingle", source: "whatsapp", course: "CP", status: "lost", ago: 44, follow: null, notes: "No response after 3 calls." },
-  { name: "Dinesh Pawar", source: "walk_in", course: "CL", status: "lost", ago: 28, follow: null, notes: "Postponed to next year." },
-  { name: "Komal Shetye", source: "referral", course: "TW", status: "lost", ago: 38, follow: null, notes: "Chose a competitor closer to home." },
+const OTHERS: { name: string; source: Source; course: CourseKey; status: LeadStatus; ago: number; follow: number | null; notes?: string; outside?: keyof typeof OUTSIDE }[] = [
+  { name: "Rajesh Kumar", source: "call", course: "CL", status: "contacted", ago: 12, follow: 0, notes: "Wants weekend slots." },
+  { name: "Sneha Mohan", source: "website", course: "TW", status: "contacted", ago: 9, follow: 0 },
+  { name: "Manoj Pillai", source: "whatsapp", course: "CP", status: "contacted", ago: 15, follow: -1, notes: "Asked for fee instalments." },
+  { name: "Parvathy Menon", source: "referral", course: "CL", status: "contacted", ago: 20, follow: 2, notes: "Referred by Mira." },
+  { name: "Faisal Koya", source: "walk_in", course: "CP", status: "contacted", ago: 18, follow: -2 },
+  { name: "Divya Unni", source: "call", course: "RF", status: "contacted", ago: 25, follow: 1, notes: "Has LL, scared of highways." },
+  { name: "Akhil Raj", source: "whatsapp", course: "TW", status: "contacted", ago: 7, follow: 3 },
+  { name: "Varsha Sasi", source: "website", course: "CL", status: "contacted", ago: 30, follow: -3 },
+  { name: "Chandran Nair", source: "call", course: "CP", status: "new", ago: 0, follow: 0 },
+  { name: "Ishani Gopal", source: "whatsapp", course: "CL", status: "new", ago: 1, follow: 0, notes: "Prefers a female instructor." },
+  { name: "Thomas Paul", source: "website", course: "TW", status: "new", ago: 1, follow: 1 },
+  { name: "Nimisha Das", source: "walk_in", course: "CL", status: "new", ago: 2, follow: 0 },
+  { name: "Sajeev Kumar", source: "referral", course: "CP", status: "new", ago: 2, follow: null },
+  { name: "Mrudula Rajan", source: "call", course: "RF", status: "new", ago: 3, follow: null },
+  { name: "Hari Prasad", source: "whatsapp", course: "CL", status: "new", ago: 0, follow: 0 },
+  { name: "Jithin Raj", source: "website", course: "CL", status: "new", ago: 1, follow: 0, notes: "Lives in Irinjalakuda, about 13 km away.", outside: "irinjalakuda" },
+  { name: "Remya Chandran", source: "call", course: "CP", status: "new", ago: 2, follow: 1, notes: "Chalakudy, about 16 km away. Asked if we can pick up there.", outside: "chalakudy" },
+  { name: "Vinod Kumar", source: "call", course: "CL", status: "lost", ago: 40, follow: null, notes: "Joined another school." },
+  { name: "Pradeep Das", source: "website", course: "TW", status: "lost", ago: 35, follow: null, notes: "Price too high." },
+  { name: "Swathi Raj", source: "whatsapp", course: "CP", status: "lost", ago: 44, follow: null, notes: "No response after 3 calls." },
+  { name: "Dinesh Babu", source: "walk_in", course: "CL", status: "lost", ago: 28, follow: null, notes: "Postponed to next year." },
+  { name: "Keerthi Suresh", source: "referral", course: "TW", status: "lost", ago: 38, follow: null, notes: "Chose a competitor closer to home." },
 ];
 for (const o of OTHERS) addLead({ ...o, lic: o.status === "contacted" && o.ago % 2 === 0, femaleIns: o.notes?.includes("female") ?? false });
 await insertAll(leads, leadRows);
+
+// ---------------------------------------------------------------------------
+// Route state. Every route is school -> pickups -> back-to-back driving turns -> drops -> school, so each
+// finished turn carries the minutes actually driven (mostly 43 to 47, a couple short to show the warning).
+// Today: two cars are out, one route mid-way through its turns and one that has just left the school.
+// ---------------------------------------------------------------------------
+type Route = { instructorIdx: number; lessons: LessonRow[] };
+const insOf = (l: LessonRow) => ins.findIndex((i) => i.id === l.instructorId);
+const routesToday: Route[] = [...todayGroups.values()].map((g) => ({ instructorIdx: insOf(g[0]!), lessons: g }));
+const routeOf = (idx: number) => routesToday.find((r) => r.instructorIdx === idx);
+const hero1 = routeOf(HERO1);
+const hero2 = routeOf(HERO2);
+if (!hero1 || !hero2) throw new Error("Seed needs a route today for each car that is out");
+const heroLessons = new Set([...hero1.lessons, ...hero2.lessons]);
+
+/** One learner's drive turn is over and they are home. Times are offsets from the booked turn. */
+function finishTurn(l: LessonRow, rank: { pickup: number; drop: number; of: number }, route: LessonRow[], opts: { driveMin: number; late?: number }) {
+  const first = route[0]!;
+  const last = route.at(-1)!;
+  const lastEnd = last.startsAt.getTime() + minutes(last.durationMinutes);
+  const startedAt = new Date(l.startsAt.getTime() + minutes(opts.late ?? 0));
+  Object.assign(l, {
+    stopStatus: "done",
+    boardedAt: new Date(first.startsAt.getTime() - minutes((rank.of - rank.pickup) * 7)),
+    driveStartedAt: startedAt,
+    driveEndedAt: new Date(startedAt.getTime() + minutes(opts.driveMin)),
+    droppedAt: new Date(Math.min(lastEnd + minutes((rank.drop + 1) * 7), now.getTime())),
+  });
+}
+
+/** Past routes and today's routes that are not one of the cars out. */
+const pastShort = new Set<string>(); // lessons that end short on purpose
+let routeNo = 0;
+for (const group of [...dayRoutes().values()].sort((a, b) => a[0]!.startsAt.getTime() - b[0]!.startsAt.getTime())) {
+  if (group.some((l) => heroLessons.has(l))) continue;
+  routeNo++;
+  const pickups = pickupOrder(group);
+  const drops = [...group.keys()].reverse(); // close enough for drop ranks in the log
+  group.forEach((l, i) => {
+    if (l.status === "no_show") {
+      l.stopStatus = "skipped";
+    } else if (l.status === "completed") {
+      // Two routes in the past end one turn short (the second learner drives 36 or 38 minutes).
+      const short = i === 1 && ymd(l.startsAt) !== todayKey && (routeNo === 4 || routeNo === 9);
+      if (short) pastShort.add(l.id);
+      const driveMin = short ? (routeNo === 4 ? 36 : 38) : 43 + Math.floor(jr() * 5);
+      finishTurn(l, { pickup: pickups.indexOf(i), drop: drops.indexOf(i), of: group.length }, group, { driveMin, late: Math.floor(jr() * 3) });
+    }
+  });
+}
+
+// Today's first car: two learners driven, one driving, one boarded (the last turn).
+const settleTimes = (route: Route, drivingIdx: number) => {
+  const drivingLesson = route.lessons[drivingIdx]!;
+  // The turns are back to back; the one at the wheel began within the last 45 minutes.
+  const began = drivingLesson.startsAt <= now && now.getTime() < drivingLesson.startsAt.getTime() + minutes(drivingLesson.durationMinutes) ? drivingLesson.startsAt : new Date(floor5m * 60_000 + startOfToday - minutes(10));
+  return (k: number) => new Date(began.getTime() - minutes((drivingIdx - k) * 45));
+};
+const startOfToday = at(0, 0).getTime();
+const markDone = (l: LessonRow) => {
+  if (l.status !== "completed") {
+    l.status = "completed";
+    makeNote(l.id, l.instructorId, l.kind, "CL", 0.5, 0, false);
+  }
+};
+const markOpen = (l: LessonRow) => {
+  if (l.status !== "scheduled") {
+    l.status = "scheduled";
+    const at = noteRows.findIndex((n) => n.lessonId === l.id);
+    if (at >= 0) noteRows.splice(at, 1);
+  }
+};
+{
+  const lessonsOf = hero1.lessons;
+  const n = lessonsOf.length;
+  const drivingIdx = n - 2;
+  const turnStart = settleTimes(hero1, drivingIdx);
+  const pickedUp = new Date(turnStart(0).getTime() - minutes(15));
+  lessonsOf.forEach((l, k) => {
+    if (k < drivingIdx) {
+      markDone(l);
+      const startedAt = new Date(turnStart(k).getTime() + minutes(k));
+      Object.assign(l, { stopStatus: "driven", boardedAt: pickedUp, driveStartedAt: startedAt, driveEndedAt: new Date(startedAt.getTime() + minutes(k === 0 ? 44 : 46)) });
+    } else if (k === drivingIdx) {
+      markOpen(l);
+      Object.assign(l, { stopStatus: "driving", boardedAt: pickedUp, driveStartedAt: turnStart(k) });
+    } else {
+      markOpen(l);
+      Object.assign(l, { stopStatus: "boarded", boardedAt: pickedUp });
+    }
+  });
+}
+// The second car has just left the school: the nearest learner is next, the others are waiting.
+{
+  const order = pickupOrder(hero2.lessons);
+  hero2.lessons.forEach((l) => markOpen(l));
+  hero2.lessons[order[0]!]!.stopStatus = "en_route";
+}
+// Every other route today: turns that are over are done, the rest are still to come.
+for (const r of routesToday) {
+  if (r === hero1 || r === hero2) continue;
+  r.lessons.forEach((l) => {
+    if (l.status === "completed") finishTurn(l, { pickup: r.lessons.indexOf(l), drop: r.lessons.indexOf(l), of: r.lessons.length }, r.lessons, { driveMin: 43 + Math.floor(jr() * 5) });
+    else if (l.status === "no_show") l.stopStatus = "skipped";
+  });
+}
+
+const checkouts: Route[] = [hero1, hero2];
+const assignmentRows: Record<string, unknown>[] = [];
+const positionRows: Record<string, unknown>[] = [];
+const odoOf = (vehIdx: number) => veh(vehIdx).odo;
+const lerp = (a: LatLng, b: LatLng, t: number): LatLng => ({ lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t });
+const pointOf = (l: LessonRow): LatLng => ({ lat: l.pickupLat!, lng: l.pickupLng! });
+
+checkouts.forEach((r, n) => {
+  const vehIdx = r.lessons[0]!.vehIdx!;
+  const assignmentId = id();
+  const onRoute = n === 0;
+  // First car: leaves 45 minutes before its first turn and is out driving. Second car: left the school 12 minutes ago.
+  const startedAt = new Date(onRoute ? Math.min(now.getTime() - minutes(120), r.lessons[0]!.driveStartedAt!.getTime() - minutes(30)) : now.getTime() - minutes(12));
+  assignmentRows.push({ id: assignmentId, vehicleId: veh(vehIdx).id, instructorId: ins[r.instructorIdx]!.id, startedAt, endedAt: null, startOdometerKm: odoOf(vehIdx), endOdometerKm: null });
+
+  // Mid-route the car drives about near the last learner's home; the other one is on its way to the first pickup.
+  const target = onRoute ? r.lessons.at(-1)! : r.lessons[pickupOrder(r.lessons)[0]!]!;
+  const from: LatLng = onRoute ? pointOf(r.lessons[0]!) : { lat: SCHOOL.lat, lng: SCHOOL.lng };
+  const fixes = 8;
+  for (let f = 0; f < fixes; f++) {
+    const progress = onRoute ? Math.min(1, (f + 1) / 5) : ((f + 1) / fixes) * 0.7;
+    const here = lerp(from, pointOf(target), progress);
+    const noise = () => (jr() - 0.5) * 0.0004;
+    const p = { lat: here.lat + noise(), lng: here.lng + noise() };
+    inArea(p, "a car position");
+    positionRows.push({
+      id: id(), assignmentId, vehicleId: veh(vehIdx).id, lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6,
+      speedKmh: onRoute && f >= 4 ? 8 : 18 + Math.round(jr() * 14), heading: Math.round((bearing(pointOf(target)) * 180) / Math.PI + 360) % 360,
+      accuracyM: 6 + Math.round(jr() * 8), recordedAt: new Date(now.getTime() - 20_000 - (fixes - 1 - f) * 60_000),
+    });
+  }
+});
+// Past check-outs so the vehicle page has a history.
+for (const [x, r] of checkouts.entries()) {
+  const vehIdx = r.lessons[0]!.vehIdx!;
+  let odo = odoOf(vehIdx);
+  for (const daysAgo of [1, 2, 3]) {
+    const driven = 38 + rint(0, 30);
+    assignmentRows.push({
+      id: id(), vehicleId: veh(vehIdx).id, instructorId: ins[r.instructorIdx]!.id, startedAt: at(-daysAgo, x === 0 === !eveningNow ? 6 : 13, 50), endedAt: at(-daysAgo, x === 0 === !eveningNow ? 13 : 20, 5),
+      startOdometerKm: odo - driven, endOdometerKm: odo,
+    });
+    odo -= driven;
+  }
+}
+
+// Route sizes over every seeded day: all of them must be 3 or 4 learners (instructor plus four seats).
+const finalRoutes = [...dayRoutes().values()];
+const sizes = finalRoutes.map((g) => g.length);
+const minStops = Math.min(...sizes);
+const maxStops = Math.max(...sizes);
+if (minStops < MIN_STOPS || maxStops > MAX_STOPS) throw new Error(`Seed routes must have ${MIN_STOPS} to ${MAX_STOPS} learners, got ${minStops} to ${maxStops}`);
+if (routesToday.length !== finalRoutes.filter((g) => ymd(g[0]!.startsAt) === todayKey).length) throw new Error("Seed's routes for today do not match the final lessons");
+for (const g of finalRoutes) {
+  // Turns run strictly back to back: each starts the moment the one before ends (no gap, no overlap), all in one car.
+  g.slice(1).forEach((l, i) => {
+    if (l.startsAt.getTime() !== g[i]!.startsAt.getTime() + minutes(g[i]!.durationMinutes)) throw new Error(`Seed turns on a route are not back to back (${l.startsAt.toISOString()})`);
+  });
+  if (new Set(g.map((l) => l.vehicleId)).size !== 1) throw new Error("Seed route has more than one car");
+}
+const turnLogs = lessonRows.filter((l) => l.driveEndedAt && l.driveStartedAt).map((l) => Math.round((l.driveEndedAt!.getTime() - l.driveStartedAt!.getTime()) / 60_000));
+console.log(`routes: ${finalRoutes.length} over ${new Set(finalRoutes.map((g) => ymd(g[0]!.startsAt))).size} days, ${minStops} to ${maxStops} learners each (today: ${routesToday.length}, ${routesToday.map((r) => r.lessons.length).join("/")})`);
+console.log(`drive logs: ${turnLogs.length} finished turns, ${Math.min(...turnLogs)} to ${Math.max(...turnLogs)} min, ${turnLogs.filter((m) => m < 40).length} short (${pastShort.size} on purpose)`);
+console.log(`in progress today: ${ins[hero1.instructorIdx]!.name}'s route ${hero1.lessons.map((l) => `${studentInfo.find((x) => x.id === l.studentKey)?.firstName}=${l.stopStatus}`).join(", ")}; ${ins[hero2.instructorIdx]!.name}'s route ${hero2.lessons.map((l) => `${studentInfo.find((x) => x.id === l.studentKey)?.firstName}=${l.stopStatus}`).join(", ")}`);
+
+// Every pin in the demo is inside the radius (the two far enquiries are the only exceptions).
+for (const l of lessonRows) if (l.pickupLat !== null) inArea({ lat: l.pickupLat, lng: l.pickupLng! }, "a lesson");
+for (const e of enrollmentRows) if (e.pickupLat != null) inArea({ lat: e.pickupLat as number, lng: e.pickupLng as number }, "an enrolment");
+for (const l of leadRows) if (l.pickupLat != null && !outsideLeadIds.has(l.id as string)) inArea({ lat: l.pickupLat as number, lng: l.pickupLng as number }, "an enquiry");
+
+// ---------------------------------------------------------------------------
+// Route rows (one per car, date and shift) and the link from each turn
+// ---------------------------------------------------------------------------
+const heroTurns = new Set([...hero1.lessons, ...hero2.lessons]);
+const routeKeys = new Set<string>();
+const routeRowsOut = finalRoutes.map((g) => {
+  const rid = id();
+  const key = `${g[0]!.vehicleId}|${ymd(g[0]!.startsAt)}|${shiftKey(g[0]!.startsAt)}`;
+  if (routeKeys.has(key)) throw new Error(`Two seed routes share a car, day and shift: ${key}`);
+  routeKeys.add(key);
+  for (const l of g) l.routeId = rid;
+  const status = g.some((l) => heroTurns.has(l)) ? "active" : g.every((l) => l.stopStatus === "done" || l.stopStatus === "skipped") ? "finished" : "planned";
+  return { id: rid, date: ymd(g[0]!.startsAt), shift: shiftKey(g[0]!.startsAt), vehicleId: g[0]!.vehicleId!, plannedInstructorId: g[0]!.instructorId, status, createdAt: new Date(Math.min(g[0]!.startsAt.getTime(), now.getTime()) - 86_400_000) };
+});
+await insertAll(routes, routeRowsOut);
+
+// Scooter classes: the learner comes to the school. Every scooter learner with a lesson ahead has a running scooter.
+const scooterToday = lessonRows.filter((l) => l.vehIdx !== null && veh(l.vehIdx).type === "two_wheeler" && l.status !== "cancelled" && ymd(l.startsAt) === todayKey && l.kind !== "simulator" && l.kind !== "theory");
+if (scooterToday.length < 2) throw new Error("Seed needs scooter classes today");
+for (const l of lessonRows) {
+  const learner = studentInfo.find((x) => x.id === l.studentKey);
+  const wantsScooter = learner?.course === "TW" || (l.vehIdx !== null && veh(l.vehIdx).type === "two_wheeler");
+  if (!wantsScooter || l.status !== "scheduled" || l.startsAt < now || l.kind === "simulator" || l.kind === "theory") continue;
+  const row = l.vehIdx !== null ? vehicleRows[l.vehIdx] : undefined;
+  if (!row || veh(l.vehIdx!).type !== "two_wheeler" || !isRunning(row as Parameters<typeof isRunning>[0], ymd(l.startsAt))) throw new Error(`A scooter lesson has no running scooter (${learner?.name ?? l.studentKey})`);
+}
 
 // ---------------------------------------------------------------------------
 // Lessons, notes, fines
 // ---------------------------------------------------------------------------
 await insertAll(lessons, lessonRows.map((l) => ({
   id: l.id, enrollmentId: l.enrollmentId, leadId: l.leadId, instructorId: l.instructorId, vehicleId: l.vehicleId, kind: l.kind, startsAt: l.startsAt,
-  durationMinutes: l.durationMinutes, status: l.status, pickupAddress: l.pickupAddress, priceInr: l.priceInr, cancelledAt: l.cancelledAt, lateCancel: l.lateCancel, createdAt: l.createdAt,
+  durationMinutes: l.durationMinutes, status: l.status, pickupAddress: l.pickupAddress, pickupLat: l.pickupLat, pickupLng: l.pickupLng, routeId: l.routeId,
+  stopStatus: l.stopStatus, boardedAt: l.boardedAt, driveStartedAt: l.driveStartedAt, driveEndedAt: l.driveEndedAt, droppedAt: l.droppedAt, priceInr: l.priceInr, cancelledAt: l.cancelledAt, lateCancel: l.lateCancel, createdAt: l.createdAt,
 })));
 await insertAll(lessonNotes, noteRows.map((n) => ({ id: id(), ...n })));
+await insertAll(vehicleAssignments, assignmentRows);
+await insertAll(vehiclePositions, positionRows);
 
 const yasin = byName("Yasin Khan");
 const tracedLesson = lessonRows.filter((l) => l.studentKey === yasin.id && l.status === "completed" && l.vehicleId).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[2];
@@ -713,13 +1148,13 @@ const N = (userId: string, kind: string, title: string, body: string, hoursAgo: 
   id: id(), userId, kind, title, body, href, readAt: read ? new Date(now.getTime() - (hoursAgo - 1) * 3_600_000) : null, createdAt: new Date(now.getTime() - hoursAgo * 3_600_000),
 });
 await insertAll(notifications, [
-  N(adminId, "breakdown", "Car 7 broke down at 06:15", "Car 7 – Maruti Dzire overheated on Karve Road. Lessons today in it need another car.", 5, false, "/admin/vehicles"),
-  N(adminId, "general", "Ganesh is on sick leave", "Ganesh Jadhav is off today and tomorrow. Reassign his lessons.", 6, false, "/admin/instructors"),
+  N(adminId, "breakdown", "Car 7 broke down at 06:15", "Car 7 – Maruti Dzire overheated on the NH 66 bypass. Lessons today in it need another car.", 5, false, "/admin/vehicles"),
+  N(adminId, "general", "Ganesh is on sick leave", "Ganesh Iyer is off today and tomorrow. Reassign his lessons.", 6, false, "/admin/instructors"),
   N(adminId, "vehicle_due", "Car 3 service due in 5 days", "Car 3 – Tata Tiago is due for its periodic service on " + dstr(5) + ".", 30, false, "/admin/vehicles"),
-  N(adminId, "licence_expiry", "2 learner's licences expire within 30 days", "Pooja Mehta and Ananya Rao need to take their test or renew.", 28, false, "/admin/students"),
+  N(adminId, "licence_expiry", "2 learner's licences expire within 30 days", "Pooja Mathew and Ananya Menon need to take their test or renew.", 28, false, "/admin/students"),
   N(adminId, "payment_due", "Payments overdue", "Several half-paid learners are past their due date.", 48, true, "/admin/students?status=dues"),
   N(dawnId, "lesson_reminder", "Next lesson: Yasin Khan", "Car Learner lesson today at 11:30 in Car 1.", 2, false, "/instructor"),
-  N(dawnId, "lesson_moved", "Lesson moved", "Neha Gokhale's lesson was moved to tomorrow 09:00.", 20, true),
+  N(dawnId, "lesson_moved", "Lesson moved", "Neha Krishnan's lesson was moved to tomorrow 09:00.", 20, true),
   N(dawnId, "general", "November payout processed", "Your payout for last month has been paid.", 120, true),
   N(samId, "lesson_reminder", "Next lesson: Priya Nair", "Two-Wheeler lesson today at 17:30.", 2, false, "/instructor"),
   N(samId, "lesson_cancelled", "Late cancellation", "A learner cancelled a lesson less than 3 hours before it started.", 26, false),
@@ -755,7 +1190,29 @@ for (const list of grouped.values()) {
     if (list[i]!.startsAt.getTime() < list[i - 1]!.startsAt.getTime() + list[i - 1]!.durationMinutes * 60_000) clashes++;
   }
 }
+// ---------------------------------------------------------------------------
+// Car 7 broke down at 06:15 with Ganesh's route on it. Re-plan it with the real planner, so the demo shows a moved
+// route (a cancelled route under "Moved", the learners on a spare car) and the notifications that go with it.
+// ---------------------------------------------------------------------------
+{
+  const car7 = veh(CAR7);
+  const onCar7 = (await db.select().from(routes)).filter((r) => r.vehicleId === car7.id && r.status !== "cancelled");
+  if (!onCar7.length) throw new Error("Seed needs a route on Car 7");
+  const inboxBefore = (await db.select().from(notifications)).length;
+  const re = await rerouteVehicle(car7.id, at(0, 6, 15));
+  if (re.routesMoved < 1 || re.lessonsMoved < 1) throw new Error(`Seed re-plan moved nothing: ${JSON.stringify(re)}`);
+  const allRoutes = await db.select().from(routes);
+  const cancelled = allRoutes.filter((r) => r.status === "cancelled");
+  const moved = (await db.select().from(lessons)).filter((l) => cancelled.some((r) => r.id === l.movedFromRouteId));
+  const carName = (vid: string | null) => VEH.find((v) => v.id === vid)?.name.split(" – ")[0] ?? "no car";
+  const inboxAfter = (await db.select().from(notifications)).length;
+  console.log(`re-plan of ${car7.name.split(" – ")[0]} (broken down 06:15): ${re.routesMoved} route moved, ${re.lessonsMoved} lessons to ${[...new Set(moved.map((l) => carName(l.vehicleId)))].join(", ") || "-"}, ${re.needsRebooking} need a new slot, ${inboxAfter - inboxBefore} notifications sent`);
+}
+const scooterSummary = [...new Set(scooterToday.map((l) => `${veh(l.vehIdx!).name.split(" – ")[0]} ${l.startsAt.getHours()}:${pad(l.startsAt.getMinutes())}`))].join(", ");
+console.log(`scooter classes today: ${scooterToday.length} (${scooterSummary}); every upcoming scooter lesson is on a running scooter`);
+console.log(`route rows: ${routeRowsOut.length} (${routeRowsOut.filter((r) => r.status === "active").length} active), turns strictly back to back, one car per route`);
+console.log(`routes today: ${routesToday.length}; cars out: ${checkouts.map((c) => `${ins[c.instructorIdx]!.name} in ${veh(c.lessons[0]!.vehIdx!).name}`).join(", ") || "none"}; ${pinsChecked.length} pins checked (max ${SCHOOL.radiusKm} km)`);
 console.log(`seeded: ${userRows.length} students, ${lessonRows.length} lessons, ${invoiceRows.length} invoices, ${leadRows.length} leads; unplaced=${placeFailures} clashes=${clashes} outOfShift=${outOfShift}`);
-console.log(`days from today to LL expiry: ${["Pooja Mehta", "Ananya Rao"].map((n) => { const c = LEARNERS.find((l) => l.name === n)!; return daysBetween(dstr(0), addDays(dstr(-c.llAgo!), 183)); }).join(", ")}`);
+console.log(`days from today to LL expiry: ${["Pooja Mathew", "Ananya Menon"].map((n) => { const c = LEARNERS.find((l) => l.name === n)!; return daysBetween(dstr(0), addDays(dstr(-c.llAgo!), 183)); }).join(", ")}`);
 console.log(`login password for every user: ${SEED_PASSWORD}`);
 process.exit(0);
