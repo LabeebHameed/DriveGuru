@@ -19,7 +19,7 @@ export function metricsToCsv(m: Pick<Metrics, "label" | "incomeInr" | "byCategor
     rows.push(["Vehicle running cost (INR)", `${v.name} (${v.regNumber}) total`, v.totalInr]);
     rows.push(["Vehicle cost per lesson (INR)", `${v.name} (${v.regNumber})`, v.costPerLessonInr]);
   }
-  rows.push(["Licence", "First-try pass rate (%)", m.passRate.pct], ["Licence", "Passed first try", m.passRate.passedFirstTry], ["Licence", "Took the test", m.passRate.tookTest]);
+  rows.push(["Licence", "First-try pass rate in period (%)", m.passRate.pct], ["Licence", "Passed first try in period", m.passRate.passedFirstTry], ["Licence", "Took the test in period", m.passRate.tookTest]);
   rows.push(["Enquiries", "Created", m.enquiries.created], ["Enquiries", "Converted", m.enquiries.converted], ["Enquiries", "Conversion (%)", m.enquiries.ratePct]);
   for (const s of m.enquiries.bySource) rows.push(["Enquiries by source", `${s.source} (created)`, s.created], ["Enquiries by source", `${s.source} (converted)`, s.converted]);
   rows.push(["Learners", "New learners", m.newLearners]);

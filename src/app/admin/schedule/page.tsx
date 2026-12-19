@@ -15,7 +15,7 @@ import { parseYmd } from "@/server/scheduling/slot-grid";
 export const metadata = { title: "Schedule" };
 
 export default async function SchedulePage({ searchParams }: {
-  searchParams: Promise<{ date?: string; view?: string; resource?: string; lesson?: string; learner?: string }>
+  searchParams: Promise<{ date?: string; view?: string; resource?: string; lesson?: string; learner?: string; student?: string }>
 }) {
   await requireRole("admin");
   const q = await searchParams;
@@ -24,7 +24,8 @@ export default async function SchedulePage({ searchParams }: {
   const view = q.view === "vehicles" ? "vehicles" : "instructors";
   const data = await getDaySchedule(day);
   const resource = data[view].find(r => r.id === q.resource);
-  const learner = data.enrollments.find(e => e.id === q.learner);
+  // ?learner=<enrollment id> (rows on the students list) or ?student=<student id> (licence editor).
+  const learner = data.enrollments.find(e => q.learner ? e.id === q.learner : q.student && e.studentId === q.student);
   const enrollments = learner ? [learner] : data.enrollments;
   const forLearner = learner ? "&learner=" + learner.id : "";
   const href = (date: string, id = resource?.id) =>

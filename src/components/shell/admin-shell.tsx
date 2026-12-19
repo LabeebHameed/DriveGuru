@@ -12,6 +12,7 @@ import {
 } from "@tabler/icons-react"
 import { logout } from "@/app/login/actions"
 import { LogoMark } from "@/components/logo"
+import { NotificationInbox } from "@/components/notifications/inbox"
 import { ThemeContext, ThemeToggle } from "./admin-theme"
 import { ADMIN_NAV, isActive, SETTINGS_HREF } from "./admin-nav"
 import "@/features/admin/dashboard/dashboard.css"
@@ -92,7 +93,10 @@ export function AdminShell({ children, title, actions, dashboard = false }: {
                 {nested && <Suspense><BackLink href={active.href} label={active.label} /></Suspense>}
                 <h1>{title}</h1>
               </div>
-              {actions && <div className="admin-actions">{actions}</div>}
+              <div className="admin-actions">
+                {actions}
+                <NotificationInbox className="fleet-bell border-0" />
+              </div>
             </header>
             <main>{children}</main>
           </div>

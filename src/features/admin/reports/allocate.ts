@@ -25,9 +25,28 @@ export function allocatePayment(paymentInr: number, items: AllocItem[], gstRateP
 const REACHED_TEST = new Set(["test_passed", "dl_issued", "test_failed"]);
 const PASSED = new Set(["test_passed", "dl_issued"]);
 
-/** First-try pass rate: passed with at most one attempt, over everyone who has taken the test. */
-export function firstTryPassRate(cases: { stage: string; attempts: number }[]) {
-  const took = cases.filter((c) => REACHED_TEST.has(c.stage));
+export type PassRateCase = { stage: string; attempts: number; testDate?: string | null; updatedAt?: Date | string | null };
+
+/** YYYY-MM-DD (local time) the learner's test result counts for: the test date, else when the result was recorded. */
+export function testTakenOn(c: Pick<PassRateCase, "testDate" | "updatedAt">): string | null {
+  if (c.testDate) return c.testDate;
+  if (!c.updatedAt) return null;
+  const d = new Date(c.updatedAt);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * First-try pass rate: passed with at most one attempt, over everyone who has taken the test.
+ * With `period` ([start, end) as YYYY-MM-DD) only tests taken in that period count; without it, all time.
+ * A failed test clears the test date, so those count on the day the result was recorded.
+ */
+export function firstTryPassRate(cases: PassRateCase[], period?: { start: string; end: string }) {
+  const took = cases.filter((c) => {
+    if (!REACHED_TEST.has(c.stage)) return false;
+    if (!period) return true;
+    const on = testTakenOn(c);
+    return on !== null && on >= period.start && on < period.end;
+  });
   const passedFirst = took.filter((c) => PASSED.has(c.stage) && c.attempts <= 1).length;
   return { passedFirstTry: passedFirst, tookTest: took.length, pct: took.length ? Math.round((passedFirst / took.length) * 100) : null };
 }

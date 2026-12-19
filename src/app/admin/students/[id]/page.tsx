@@ -9,11 +9,11 @@ import { METHODS, METHOD_LABEL } from "@/features/admin/billing/labels";
 import { recordLearnerPayment } from "@/features/admin/billing/actions";
 import { SOURCE_LABELS } from "@/features/admin/enquiries/logic";
 import { first, Notice } from "@/features/admin/fleet/ui";
-import { ActionForm, FormField } from "@/features/admin/students/action-form";
-import { cancelPracticeTest, changeEnrollmentStatus, enrolInCourse, schedulePracticeTest, toggleDocumentVerified, uploadDocument } from "@/features/admin/students/actions";
-import { DOC_LABELS, REQUIRED_DOCS } from "@/features/admin/students/logic";
 import { LicenceSection } from "@/features/admin/licence/licence-section";
 import { getLearnerLicence } from "@/features/admin/licence/queries";
+import { ActionForm, FormField } from "@/features/admin/students/action-form";
+import { cancelPracticeTest, changeEnrollmentStatus, enrolInCourse, schedulePracticeTest, toggleDocumentVerified, uploadDocument } from "@/features/admin/students/actions";
+import { DOC_LABELS, REQUIRED_DOCS, pct, summariseSkills, weakestSkills } from "@/features/admin/students/logic";
 import { STAGE_LABEL } from "@/features/admin/licence/stages";
 import { ymd } from "@/server/scheduling/rules";
 import { ProfileInline } from "@/features/admin/students/profile-inline";
@@ -22,7 +22,7 @@ import { Empty, Select, Table } from "@/features/admin/ui";
 import { Modal, RowModal } from "@/features/admin/ui/modal";
 import { formatDate, formatDateTime, formatInr, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { SKILLS } from "@/server/domain/skills";
+import { PRACTICE_PASS_PCT, READY_STREAK, SKILLS } from "@/server/domain/skills";
 import { requireRole } from "@/server/auth/session";
 
 export const metadata = { title: "Student" };
@@ -41,7 +41,11 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const result = first(sp.result);
   const back = first(sp.back);
   const { student, options } = d;
-  const [pendingTests, licence] = await Promise.all([getPendingPracticeTests(student.id),getLearnerLicence(id)]);
+  const [pendingTests, licence] = await Promise.all([getPendingPracticeTests(student.id), getLearnerLicence(id)]);
+  const skillSummary = summariseSkills(d.notes);
+  const weakest = new Set(weakestSkills(skillSummary));
+  const recentTests = d.practiceTests.slice(0, 5);
+  const passedLicence = licence?.learner.stage === "test_passed" || licence?.learner.stage === "dl_issued";
 
   const photo = d.documents.find((x) => x.type === "photo" && x.isImage);
   const billed = d.invoices.filter((i) => i.status !== "void").reduce((a, i) => a + i.totalInr, 0);
@@ -487,6 +491,68 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
           ) : null}
         </section>
 
+        <section className="flex flex-col gap-3 rounded-2xl p-5 ring-1 ring-foreground/10">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-medium">Progress</h2>
+            {d.ready && !passedLicence ? <Badge>Ready for test</Badge> : null}
+          </div>
+          <div className="grid gap-5 text-sm md:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Practice tests</span>
+              {recentTests.length ? (
+                <>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {recentTests.map((t) => {
+                      const p = pct(t.score, t.total);
+                      return (
+                        <li
+                          key={t.id}
+                          title={formatDateTime(t.takenAt)}
+                          className={cn("rounded-full px-2 py-0.5 text-xs tabular-nums", p >= PRACTICE_PASS_PCT ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-destructive/10 text-destructive")}
+                        >
+                          {t.score}/{t.total} · {p}%
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="text-xs text-muted-foreground">
+                    {d.ready
+                      ? `Passed the last ${READY_STREAK} practice tests (${PRACTICE_PASS_PCT}% or more).`
+                      : `Ready for the real test after ${READY_STREAK} passes (${PRACTICE_PASS_PCT}%+) in a row. Latest first.`}
+                  </p>
+                </>
+              ) : (
+                <span className="text-muted-foreground">No practice tests taken yet.</span>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Skills (average rating from lesson reports)</span>
+              {skillSummary.length ? (
+                <>
+                  <ul className="flex flex-col gap-1.5">
+                    {[...skillSummary]
+                      .sort((a, b) => a.average - b.average)
+                      .map((s) => (
+                        <li key={s.key} className="grid grid-cols-[8rem_1fr_2rem] items-center gap-3">
+                          <span className={cn("truncate", weakest.has(s.key) && "font-medium text-destructive")}>{s.label}</span>
+                          <span className="h-1.5 rounded-full bg-muted">
+                            <span className={cn("block h-1.5 rounded-full", s.average < 3 ? "bg-destructive" : "bg-primary")} style={{ width: `${(s.average / 5) * 100}%` }} />
+                          </span>
+                          <span className="text-right text-xs text-muted-foreground tabular-nums" title={`${s.count} rating${s.count === 1 ? "" : "s"}, latest ${s.latest}/5`}>
+                            {s.average}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                  {weakest.size ? <p className="text-xs text-muted-foreground">Needs work: {[...weakest].map((k) => SKILLS[k as keyof typeof SKILLS] ?? k).join(", ")}.</p> : null}
+                </>
+              ) : (
+                <span className="text-muted-foreground">No lesson reports yet.</span>
+              )}
+            </div>
+          </div>
+        </section>
+
         <section className="flex flex-col gap-3">
           <div id="lessons" className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-medium">
@@ -501,7 +567,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
           {ordered.length ? lessonTable(ordered.slice(0, LESSON_ROWS)) : <Empty>No lessons yet.</Empty>}
         </section>
       </div>
-      {licence && <details className="licence-tools" open={first(sp.ok) || first(sp.error) ? true : undefined}><summary>Licence records & driving test</summary><LicenceSection d={licence} /></details>}
+      {licence && <details className="licence-tools" open={first(sp.ok) || first(sp.error) || result || first(sp.saved) ? true : undefined}><summary>Licence records & driving test</summary><LicenceSection d={licence} ready={d.ready} studentName={student.name} /></details>}
     </AdminShell>
   );
 }

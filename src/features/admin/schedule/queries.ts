@@ -47,7 +47,7 @@ export async function getDaySchedule(day: Date) {
       .where(and(gte(lessons.startsAt, start), lt(lessons.startsAt, end)))
       .orderBy(asc(lessons.startsAt)),
     db
-      .select({ id: enrollments.id, student: users.name, course: courses.name, minutes: courses.lessonMinutes, type: courses.vehicleType, instructorId: enrollments.instructorId, vehicleId: enrollments.vehicleId })
+      .select({ id: enrollments.id, studentId: enrollments.studentId, student: users.name, course: courses.name, minutes: courses.lessonMinutes, type: courses.vehicleType, instructorId: enrollments.instructorId, vehicleId: enrollments.vehicleId })
       .from(enrollments)
       .innerJoin(users, eq(users.id, enrollments.studentId))
       .innerJoin(courses, eq(courses.id, enrollments.courseId))

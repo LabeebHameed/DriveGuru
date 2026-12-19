@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceDue, countLessonsUsed, documentsStatus, enrolmentInvoiceLines, enrolmentTotal, halfOf, initialLicenceCase, inStudentView, learnerState, parseStudentView, readyForTest, summariseSkills, weakestSkills } from "./logic";
+import { balanceDue, countLessonsUsed, documentsStatus, enrolmentInvoiceLines, enrolmentTotal, halfOf, initialLicenceCase, inStageFilter, inStudentView, learnerState, parseStageFilter, parseStudentView, readyForTest, summariseSkills, weakestSkills } from "./logic";
 
 const t = (score: number, day: number) => ({ score, total: 10, takenAt: new Date(2026, 0, day) });
 
@@ -112,5 +112,23 @@ describe("student views", () => {
     expect(inStudentView("dues", row)).toBe(true);
     expect(inStudentView("all", row)).toBe(true);
     expect(inStudentView("enquiries", row)).toBe(false);
+  });
+});
+
+describe("stage filter", () => {
+  const row = (licenceStage: string | null, complete: boolean, ready = false) => ({ licenceStage, documents: { complete }, ready });
+  it("parses only known stages and 'ready'", () => {
+    expect(parseStageFilter("test_booked")).toBe("test_booked");
+    expect(parseStageFilter("ready")).toBe("ready");
+    expect(parseStageFilter("nope")).toBeNull();
+    expect(parseStageFilter(undefined)).toBeNull();
+  });
+  it("matches on the effective stage and the ready flag", () => {
+    expect(inStageFilter(null, row(null, false))).toBe(true);
+    expect(inStageFilter("docs_collected", row("docs_pending", true))).toBe(true);
+    expect(inStageFilter("docs_pending", row(null, false))).toBe(true);
+    expect(inStageFilter("ll_issued", row("test_booked", true))).toBe(false);
+    expect(inStageFilter("ready", row("ll_issued", true, true))).toBe(true);
+    expect(inStageFilter("ready", row("ll_issued", true, false))).toBe(false);
   });
 });

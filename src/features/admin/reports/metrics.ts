@@ -137,8 +137,11 @@ export async function getMetrics(range: ReportRange, now = new Date()): Promise<
     return { ...v, fuelInr, serviceInr, repairInr, totalInr, lessons: lessonCount, costPerLessonInr: lessonCount ? Math.round(totalInr / lessonCount) : null };
   });
 
-  // First-try pass rate (all time) and enquiry conversion / new learners (in range).
-  const passRate = firstTryPassRate(await db.select({ stage: licenceCases.stage, attempts: licenceCases.attempts }).from(licenceCases));
+  // First-try pass rate (tests taken in range) and enquiry conversion / new learners (in range).
+  const passRate = firstTryPassRate(
+    await db.select({ stage: licenceCases.stage, attempts: licenceCases.attempts, testDate: licenceCases.testDate, updatedAt: licenceCases.updatedAt }).from(licenceCases),
+    { start: startYmd, end: endYmd },
+  );
   const leadRows = await db
     .select({ source: leads.source, status: leads.status })
     .from(leads)

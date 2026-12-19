@@ -53,7 +53,7 @@ export async function listStudents(q?: string) {
     .where(inArray(enrollments.studentId, ids))
     .orderBy(desc(enrollments.createdAt));
   const enrolIds = enrolRows.map((e) => e.enrollment.id);
-  const [lessonRows, licenceRows, invoiceRows, paymentRows, docRows] = await Promise.all([
+  const [lessonRows, licenceRows, invoiceRows, paymentRows, docRows, testRows] = await Promise.all([
     enrolIds.length
       ? db.select({ enrollmentId: lessons.enrollmentId, startsAt: lessons.startsAt, kind: lessons.kind, status: lessons.status, lateCancel: lessons.lateCancel }).from(lessons).where(inArray(lessons.enrollmentId, enrolIds))
       : [],
@@ -61,6 +61,7 @@ export async function listStudents(q?: string) {
     db.select({ studentId: invoices.studentId, total: invoices.totalInr }).from(invoices).where(and(inArray(invoices.studentId, ids), inArray(invoices.status, ["unpaid", "partial", "paid"]))),
     db.select({ studentId: payments.studentId, amount: payments.amountInr }).from(payments).where(inArray(payments.studentId, ids)),
     db.select({ studentId: studentDocuments.studentId, type: studentDocuments.type }).from(studentDocuments).where(inArray(studentDocuments.studentId, ids)),
+    db.select({ studentId: practiceTests.studentId, score: practiceTests.score, total: practiceTests.total, takenAt: practiceTests.takenAt }).from(practiceTests).where(inArray(practiceTests.studentId, ids)),
   ]);
 
   return students.map((s) => {
@@ -80,6 +81,8 @@ export async function listStudents(q?: string) {
       licenceStage: licenceRows.find((l) => l.studentId === s.id)?.stage ?? null,
       balanceInr: balanceDue(invoiced, paid),
       documents: documentsStatus(docRows.filter((d) => d.studentId === s.id)),
+      // Ready and still to take the real test: someone who already passed is not "ready" any more.
+      ready: !["test_passed", "dl_issued"].includes(licenceRows.find((l) => l.studentId === s.id)?.stage ?? "") && readyForTest(testRows.filter((t) => t.studentId === s.id)),
     };
   });
 }

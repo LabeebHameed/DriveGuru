@@ -52,6 +52,8 @@ export async function setEarlyStage(formData: FormData) {
   const p = z.object({ studentId: uuid, stage: z.enum(MANUAL_STAGES) }).safeParse(raw(formData));
   if (!p.success) back(sid(formData) || null, { error: "Pick a valid stage." });
   const c = await getCase(p.data.studentId);
+  // Only the paperwork stages are edited by hand; never drag a later stage back.
+  if (!["docs_pending", "docs_collected", "ll_applied"].includes(c.stage)) back(p.data.studentId, { error: "The learner's licence is already issued; the stage moves on its own now." });
   const db = await getDb();
   await db.update(licenceCases).set({ stage: p.data.stage, updatedAt: new Date() }).where(eq(licenceCases.id, c.id));
   back(p.data.studentId, { saved: 1 });
@@ -78,6 +80,7 @@ export async function bookTest(formData: FormData) {
   const p = z.object({ studentId: uuid, testDate: ymdStr, testVehicleId: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()) }).safeParse(raw(formData));
   if (!p.success) back(sid(formData) || null, { error: "Pick a test date." });
   const c = await getCase(p.data.studentId);
+  if (c.stage === "test_passed" || c.stage === "dl_issued") back(p.data.studentId, { error: "This learner has already passed the test." });
   const why = validateTestDate(p.data.testDate, c);
   if (why) back(p.data.studentId, { error: why });
   const vehicleId = p.data.testVehicleId ?? (await practiceVehicle(p.data.studentId));
@@ -91,6 +94,7 @@ export async function recordTestResult(formData: FormData) {
   const p = z.object({ studentId: uuid, result: z.enum(["pass", "fail"]) }).safeParse(raw(formData));
   if (!p.success) back(sid(formData) || null, { error: "Pick pass or fail." });
   const c = await getCase(p.data.studentId);
+  if (c.stage !== "test_booked") back(p.data.studentId, { error: "Book a test date before recording a result." });
   const db = await getDb();
 
   if (p.data.result === "pass") {
@@ -132,14 +136,17 @@ export async function issueDl(formData: FormData) {
   const p = z.object({ studentId: uuid, dlNumber: z.string().min(2) }).safeParse(raw(formData));
   if (!p.success) back(sid(formData) || null, { error: "Enter the DL number." });
   const c = await getCase(p.data.studentId);
+  if (c.stage !== "test_passed" && c.stage !== "dl_issued") back(p.data.studentId, { error: "Record a pass before issuing the driving licence." });
   const db = await getDb();
   await db.update(licenceCases).set({ dlNumber: p.data.dlNumber, stage: "dl_issued", updatedAt: new Date() }).where(eq(licenceCases.id, c.id));
   back(p.data.studentId, { saved: 1 });
 }
 
 /** LL expiring within 30 days -> student + admins; eligible learners -> student + admins. */
-export async function sendExpiryAlerts() {
+export async function sendExpiryAlerts(formData?: FormData) {
   await requireAdmin();
+  // The button sits on both the dashboard and the students page; go back to whichever it was pressed on.
+  const returnTo = formData?.get("returnTo") === "/admin" ? "/admin" : "/admin/students";
   const { alerts } = await getLicenceBoard();
   const db = await getDb();
   const admins = (await db.select({ id: users.id }).from(users).where(and(eq(users.role, "admin"), eq(users.active, true)))).map((a) => a.id);
@@ -169,5 +176,6 @@ export async function sendExpiryAlerts() {
     });
     sent++;
   }
-  back(null, { alerted: sent });
+  revalidatePath(returnTo);
+  redirect(`${returnTo}?alerted=${sent}`);
 }

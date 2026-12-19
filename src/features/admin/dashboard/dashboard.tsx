@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  IconBell as Bell,
   IconBook as BookOpen,
   IconCar as CarFront,
   IconChecks as CheckCheck,
@@ -15,10 +14,11 @@ import {
   IconUser as UserRound
 } from "@tabler/icons-react";
 import { logout } from "@/app/login/actions";
+import { NotificationInbox } from "@/components/notifications/inbox";
 import { AdminShell, MenuButton } from "@/components/shell/admin-shell";
 import { ADMIN_NAV, SETTINGS_HREF } from "@/components/shell/admin-nav";
 import {
-  alertFor, completedLessons, fleetSize, instructors, lessonVehicles, periods, snapshot,
+  completedLessons, fleetSize, instructors, lessonVehicles, periods, snapshot,
   statuses, students, vehicleTypes, type Reading, type Status,
 } from "./fleet";
 import { loadRoadRoutes, type RoadRoutes } from "./road-routes";
@@ -105,7 +105,6 @@ export function FleetDashboard() {
   const [showTrail, setShowTrail] = useState(true);
   const [showCard, setShowCard] = useState(true);
   const [selectedId, setSelectedId] = useState("DG-048");
-  const [read, setRead] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const map = useRef<React.ComponentRef<typeof FleetMap>>(null);
 
@@ -138,7 +137,6 @@ export function FleetDashboard() {
   const retryRoutes = token && !roadRoutesReady && !routesLoading
     ? () => setRouteAttempt(attempt => attempt + 1)
     : undefined;
-  const alerts = vehicles.filter(v => alertFor(v));
   const filtered = vehicles.filter(v =>
     (!filters.instructor || v.instructor === filters.instructor)
     && (!filters.type || v.type === filters.type)
@@ -210,17 +208,10 @@ export function FleetDashboard() {
               emptyMessage={"No matches found"} />}
           </div>
           <div className="fleet-account" data-popup>
-            <button className="fleet-bell" aria-label="Notifications" data-read={read}
-              aria-expanded={panel === "notifications"} onClick={() => { toggle("notifications"); setRead(true); }}><Bell size={17} /></button>
+            <NotificationInbox className="fleet-bell border-0" />
             <button className="fleet-profile" aria-label="Profile" aria-expanded={panel === "profile"} onClick={() => toggle("profile")}>
               <i>AD</i><span>Admin<small>DriveGuru</small></span><ChevronDown size={14} />
             </button>
-            {panel === "notifications" && <div className="fleet-menu">
-              <h3>Fleet alerts</h3>
-              {!alerts.length && <p role="status">No fleet alerts</p>}
-              {alerts.map(v =>
-                <button key={v.id} onClick={() => select(v)}>{v.id} · {alertFor(v)}</button>)}
-            </div>}
             {panel === "profile" && <div className="fleet-menu">
               <h3>DriveGuru · Admin</h3>
               <Link href={SETTINGS_HREF}>Courses & settings</Link>

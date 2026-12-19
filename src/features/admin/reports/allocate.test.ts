@@ -34,6 +34,22 @@ describe("firstTryPassRate", () => {
     ]);
     expect(r).toEqual({ passedFirstTry: 1, tookTest: 3, pct: 33 });
   });
+  it("only counts tests taken in the period", () => {
+    const period = { start: "2026-12-01", end: "2027-01-01" };
+    const r = firstTryPassRate(
+      [
+        { stage: "test_passed", attempts: 1, testDate: "2026-12-10" },
+        { stage: "dl_issued", attempts: 1, testDate: "2026-11-20" },
+        { stage: "test_failed", attempts: 1, testDate: null, updatedAt: new Date(2026, 11, 15, 10) },
+        { stage: "test_failed", attempts: 1, testDate: null, updatedAt: new Date(2026, 10, 15, 10) },
+        { stage: "test_passed", attempts: 1, testDate: "2027-01-01" },
+        { stage: "ll_issued", attempts: 0, testDate: "2026-12-12" },
+      ],
+      period,
+    );
+    expect(r).toEqual({ passedFirstTry: 1, tookTest: 2, pct: 50 });
+    expect(firstTryPassRate([{ stage: "test_passed", attempts: 1 }], period).tookTest).toBe(0);
+  });
   it("is null with no test takers", () => {
     expect(firstTryPassRate([]).pct).toBeNull();
   });

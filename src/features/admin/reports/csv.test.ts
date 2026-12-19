@@ -18,6 +18,8 @@ describe("metricsToCsv", () => {
     expect(csv).toContain('"Car, ""Plus"""');
     expect(csv).toContain("Income by method (INR),UPI,600");
     expect(csv).toContain("Vehicle cost per lesson (INR),Swift (KL47),25");
+    expect(csv).toContain("Licence,First-try pass rate in period (%),50");
+    expect(csv).toContain("Licence,Took the test in period,2");
     expect(csv.split("\n")[0]).toBe("Section,Item,Value");
   });
 });

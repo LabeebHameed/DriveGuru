@@ -1,6 +1,7 @@
 import { computeInvoice, type Line } from "@/server/billing/gst";
 import { learnerLicenceDates } from "@/server/licence/dates";
 import { PRACTICE_PASS_PCT, READY_STREAK, SKILLS } from "@/server/domain/skills";
+import { effectiveStage, STAGES, type Stage } from "@/features/admin/licence/stages";
 
 /** Documents every learner must have on file before the RTO paperwork. */
 export const REQUIRED_DOCS = ["id_proof", "address_proof", "photo"] as const;
@@ -119,4 +120,18 @@ export function inStudentView(view: StudentView, row: { state: LearnerState; bal
   if (view === "dues") return row.balanceInr > 0;
   if (view === "enquiries") return false;
   return row.state === view;
+}
+
+/** The `?stage=` filter of the Students page: one licence stage, or "ready" for learners ready for the real test. */
+export type StageFilter = Stage | "ready";
+
+export const parseStageFilter = (v: unknown): StageFilter | null => (v === "ready" || (STAGES as readonly unknown[]).includes(v) ? (v as StageFilter) : null);
+
+/** The learner's licence stage as the school sees it (documents on file count as "docs collected"). */
+export const learnerStage = (row: { licenceStage: string | null; documents: { complete: boolean } }): Stage => effectiveStage(row.licenceStage as Stage | null, row.documents.complete);
+
+/** Does a learner match the stage filter? No filter matches everyone. */
+export function inStageFilter(filter: StageFilter | null, row: { licenceStage: string | null; documents: { complete: boolean }; ready: boolean }): boolean {
+  if (!filter) return true;
+  return filter === "ready" ? row.ready : learnerStage(row) === filter;
 }

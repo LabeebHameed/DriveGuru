@@ -5,10 +5,11 @@ import { AdminShell } from "@/components/shell/admin-shell";
 import { SOURCE_LABELS, STATUS_LABELS, VEHICLE_LABELS, followUpBucket, isOpen } from "@/features/admin/enquiries/logic";
 import { listLeads } from "@/features/admin/enquiries/queries";
 import { first, Notice } from "@/features/admin/fleet/ui";
-import { STAGE_LABEL } from "@/features/admin/licence/stages";
+import { sendExpiryAlerts } from "@/features/admin/licence/actions";
 import { getLicenceBoard } from "@/features/admin/licence/queries";
+import { STAGE_LABEL, STAGES, stageCounts } from "@/features/admin/licence/stages";
 import { matchesSearch, pick } from "@/features/admin/list";
-import { STUDENT_VIEW_LABELS, inStudentView, parseStudentView, type StudentView } from "@/features/admin/students/logic";
+import { STUDENT_VIEW_LABELS, inStageFilter, inStudentView, learnerStage, parseStageFilter, parseStudentView, type StudentView } from "@/features/admin/students/logic";
 import { listStudents } from "@/features/admin/students/queries";
 import { AddMenu, Empty, FilterChips, recordPage, SearchForm, StatCard, Toolbar } from "@/features/admin/ui";
 import { formatDateTime, formatInr, formatYmd } from "@/lib/format";
@@ -25,6 +26,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const q = pick(sp.q);
   const view = parseStudentView(pick(sp.status));
+  const stage = parseStageFilter(pick(sp.stage));
+  const alerted = pick(sp.alerted);
 
   const [students, leads, board] = await Promise.all([listStudents(), listLeads({}), getLicenceBoard()]);
   const today = ymd(new Date());
@@ -37,14 +40,29 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const owing = students.filter((r) => r.balanceInr > 0);
   const owedInr = owing.reduce((s, r) => s + r.balanceInr, 0);
   const testsSoon = board.alerts.testsSoon.length;
-  const rows = students
-    .filter((r) => inStudentView(view, r) && (!expiryOnly || expiring.has(r.student.id)) && matchesSearch(q, r.student.name, r.student.phone, r.student.email))
+  // Stage chips count the learners in the current view and search, so each chip shows what it would list.
+  const inView = students.filter((r) => inStudentView(view, r) && (!expiryOnly || expiring.has(r.student.id)) && matchesSearch(q, r.student.name, r.student.phone, r.student.email));
+  const stageTotals = stageCounts(inView.map(learnerStage));
+  const readyInView = inView.filter((r) => r.ready).length;
+  const rows = inView
+    .filter((r) => inStageFilter(stage, r))
     .sort((a, b) => (view === "dues" ? b.balanceInr - a.balanceInr : 0));
   const leadRows = leads.filter((l) => l.lead.status !== "converted" && matchesSearch(q, l.lead.name, l.lead.phone, l.lead.email));
 
   const due = leadRows.filter(({lead}) => followUpBucket(lead, today));
   const pipeline = (dueOnly ? due : leadRows).sort((a,b) => (a.lead.followUpOn ?? "z").localeCompare(b.lead.followUpOn ?? "z"));
-  const hrefFor = (v: string) => `/admin/students?status=${v}${q ? "&q=" + encodeURIComponent(q) : ""}`;
+  const href = (v: string, st: string | null) => {
+    const params = new URLSearchParams({ status: v });
+    if (st) params.set("stage", st);
+    if (q) params.set("q", q);
+    return `/admin/students?${params}`;
+  };
+  const hrefFor = (v: string) => href(v, v === "enquiries" ? null : stage);
+  const stageOptions = [
+    { value: "", label: "All stages" },
+    ...STAGES.map((s) => ({ value: s, label: `${STAGE_LABEL[s]} (${stageTotals[s]})` })),
+    { value: "ready", label: `Ready for test (${readyInView})` },
+  ];
   const list = hrefFor(view) + (dueOnly ? "&due=1" : expiryOnly ? "&expiry=1" : "");
   const page = recordPage(rows.length, pick(sp.page), list);
   const back = encodeURIComponent(list + (pick(sp.page) ? "&page=" + (page.start/10+1) : ""));
@@ -53,7 +71,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   return (
     <AdminShell title="Students">
       <div className="flex flex-col gap-6">
-        <Notice error={first(sp.error)} />
+        <Notice error={first(sp.error)}>
+          {alerted === undefined ? null : Number(alerted) > 0 ? `Sent ${alerted} licence alert${Number(alerted) === 1 ? "" : "s"} to learners and admins.` : "No licence alerts to send right now."}
+        </Notice>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard label="Active learners" value={activeCount} hint={`${openLeads} enquiries`} />
@@ -68,7 +88,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         <Toolbar
           actions={
             <>
-              <SearchForm q={q} placeholder={view === "enquiries" ? "Search enquiries" : "Search learners"} keep={{ due: dueOnly ? "1" : undefined, expiry: expiryOnly ? "1" : undefined, status: view === "active" ? undefined : view }} />
+              <SearchForm q={q} placeholder={view === "enquiries" ? "Search enquiries" : "Search learners"} keep={{ due: dueOnly ? "1" : undefined, expiry: expiryOnly ? "1" : undefined, stage: stage ?? undefined, status: view === "active" ? undefined : view }} />
               <AddMenu
                 label="Add"
                 items={[
@@ -81,6 +101,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         >
           <FilterChips options={CHIP_ORDER.map((v) => ({ value: v, label: STUDENT_VIEW_LABELS[v] }))} active={view} hrefFor={hrefFor} />
         </Toolbar>
+
+        {view === "enquiries" ? null : <FilterChips options={stageOptions} active={stage ?? ""} hrefFor={(v) => href(view, v || null) + (expiryOnly ? "&expiry=1" : "")} />}
 
         {view === "enquiries" ? (
           <>
@@ -116,6 +138,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             <Link className="work-chip" aria-current={expiryOnly ? "true" : undefined} href={hrefFor("all") + (expiryOnly ? "" : "&expiry=1")}>
               <Clock size={15}/> Licence expiring in 30 days · {expiring.size}
             </Link>
+            <form action={sendExpiryAlerts}>
+              <input type="hidden" name="returnTo" value="/admin/students" />
+              <button type="submit" className="work-chip" title="Notify learners and admins about expiring licences and learners now eligible for the RTO test">Send licence alerts</button>
+            </form>
           </div>
           {rows.length ? <div className="roster">
             <div className="learner roster-head"><span>Learner</span><span>Course progress</span><span>Next milestone</span><span>Attention</span></div>
@@ -138,7 +164,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                 </> : progress ? `${progress.done} completed` : "No enrolment"}</div>
                 <Link href={milestone}>{test ? "Test · " + formatYmd(test)
                   : r.next ? formatDateTime(r.next) : r.activeEnrollment ? "Schedule lesson" : r.state}
-                  <small>{licence ? STAGE_LABEL[licence.stage] : "No licence record"}</small>
+                  <small>{STAGE_LABEL[learnerStage(r)]}{r.ready ? " · Ready for test" : ""}</small>
                 </Link>
                 <div className="attention">
                   {expiring.has(id) && expiry && <Link href={link+"#licence"} className={expiry < today ? "work-danger" : "work-warn"}>{expiry < today ? "Expired" : "Expires"} · {formatYmd(expiry)}</Link>}
