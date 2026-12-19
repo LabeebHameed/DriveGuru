@@ -1,5 +1,5 @@
 import "./standalone.css";
-import { House, ChartNoAxesColumn, LogOut } from "lucide-react";
+import { House, ChartNoAxesColumn, ClipboardCheck, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { Logo } from "@/components/logo";
 import { MobileTabs } from "@/components/shell/mobile-tabs";
@@ -33,6 +33,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       <MobileTabs tabs={[
         { href: "/student/home", label: "Home", icon: <House /> },
         { href: "/student/progress", label: "My progress", icon: <ChartNoAxesColumn /> },
+        { href: "/student/tests", label: "Tests", icon: <ClipboardCheck /> },
       ]} />
     </div>
   );
