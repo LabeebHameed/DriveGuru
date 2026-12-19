@@ -62,7 +62,7 @@ export async function lessonAction(_prev: ActionState, formData: FormData): Prom
   else if (intent === "complete") result = await completeLesson(lessonId);
   else result = await markNoShow(lessonId);
   refresh();
-  return outcome(result, { move: "Lesson moved.", cancel: "Lesson cancelled.", complete: "Marked complete.", no_show: "Marked no-show." }[intent]);
+  return outcome(result, { move: startsAt ? `Lesson moved to ${formatDateTime(new Date(startsAt))}.` : "Lesson moved.", cancel: "Lesson cancelled.", complete: "Marked complete.", no_show: "Marked no-show." }[intent]);
 }
 
 const describeReassign = (r: ReassignResult, what: string): ActionState => ({

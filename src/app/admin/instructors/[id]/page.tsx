@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PlusIcon, XIcon } from "lucide-react";
+import { IconPlus as PlusIcon, IconX as XIcon } from "@tabler/icons-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AdminShell } from "@/components/shell/admin-shell";
@@ -52,7 +52,7 @@ export default async function InstructorPage({ params, searchParams }: { params:
   const unpaid = payouts.filter((p) => !p.paidAt);
 
   return (
-    <AdminShell title="Instructor">
+    <AdminShell title="Instructor" actions={instructor.active && <Link className="work-chip" href={`/admin/schedule?view=instructors&resource=${id}`}>Open schedule</Link>}>
       <div className="flex flex-col gap-6">
         <Notice error={first(sp.error)}>{first(sp.ok)}</Notice>
 
@@ -76,6 +76,7 @@ export default async function InstructorPage({ params, searchParams }: { params:
             joined={formatDate(instructor.createdAt)}
           />
 
+          <h2>Availability & payroll</h2>
           <div className="flex flex-col divide-y border-t text-sm [&>div]:py-2">
             {/* Workload */}
             <div className="flex flex-col gap-1">
@@ -103,13 +104,13 @@ export default async function InstructorPage({ params, searchParams }: { params:
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {leave.length ? (
-                  leave.map(({ leave: l, affectedLessons }) => (
+                  leave.map(({ leave: l, affectedLessons, conflictHref }) => (
                     <span key={l.id} className="flex items-center gap-1 rounded-full bg-muted py-0.5 pr-1 pl-2.5 text-xs">
                       {formatYmd(l.fromDate)}
                       {l.toDate !== l.fromDate ? ` – ${formatYmd(l.toDate)}` : ""}
                       {l.reason ? <span className="text-muted-foreground">· {l.reason}</span> : null}
-                      {affectedLessons ? (
-                        <Link href={`/admin/schedule?date=${l.fromDate}`} className="text-destructive underline underline-offset-2">
+                      {conflictHref ? (
+                        <Link href={conflictHref} className="text-destructive underline underline-offset-2">
                           · {affectedLessons} to reassign
                         </Link>
                       ) : null}
@@ -259,7 +260,7 @@ function LessonTable({ rows }: { rows: LessonRow[] }) {
         {rows.map((l) => (
           <tr key={l.id}>
             <td>
-              {formatDateTime(l.startsAt)} · {l.durationMinutes} min
+              <Link className="underline underline-offset-4" href={`/admin/schedule?date=${ymd(l.startsAt)}&lesson=${l.id}`}>{formatDateTime(l.startsAt)} · {l.durationMinutes} min</Link>
             </td>
             <td>
               {l.studentId ? (

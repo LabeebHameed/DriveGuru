@@ -2,6 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { env } from "@/server/env";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
@@ -31,5 +32,5 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
 export async function logout() {
   await endSession();
-  redirect("/login");
+  redirect(env.adminPreview ? "/login/preview/closed" : "/login");
 }

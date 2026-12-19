@@ -20,15 +20,15 @@ export function LeaveList({ rows, showInstructor = true }: { rows: Awaited<Retur
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ leave, instructorName, affectedLessons }) => (
+        {rows.map(({ leave, instructorName, affectedLessons, conflictHref }) => (
           <tr key={leave.id}>
             {showInstructor ? <td>{instructorName}</td> : null}
             <td>{formatYmd(leave.fromDate)}</td>
             <td>{formatYmd(leave.toDate)}</td>
             <td>{leave.reason ?? "—"}</td>
             <td>
-              {affectedLessons ? (
-                <Link href={`/admin/schedule?date=${leave.fromDate}`} className="text-destructive underline underline-offset-4">
+              {conflictHref ? (
+                <Link href={conflictHref} className="text-destructive underline underline-offset-4">
                   {affectedLessons} to reassign
                 </Link>
               ) : (

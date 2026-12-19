@@ -12,10 +12,10 @@ import { requireRole } from "@/server/auth/session";
 export const metadata = { title: "Invoice" };
 export const dynamic = "force-dynamic";
 
-export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string; invoiceId: string }>; searchParams: Promise<{ ok?: string }> }) {
+export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string; invoiceId: string }>; searchParams: Promise<{ ok?: string; back?: string }> }) {
   await requireRole("admin");
   const { id, invoiceId } = await params;
-  const { ok } = await searchParams;
+  const { ok, back } = await searchParams;
   const detail = await getInvoiceDetail(invoiceId);
   if (!detail || detail.invoice.studentId !== id) notFound();
   const { invoice: inv, student, items, payments, paidInr, balanceInr } = detail;
@@ -30,10 +30,15 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       {/* The admin chrome (sidebar, top bar) stays out of the printout. */}
       <style>{"@media print { aside, header, nav { display: none !important; } main { padding: 0 !important; max-width: none !important; } }"}</style>
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <Link href={`/admin/students/${id}#billing`} className="text-xs text-muted-foreground underline-offset-4 hover:underline print:hidden">← Back to {student?.name ?? "student"}</Link>
+        <Link href={`/admin/students/${id}${back ? "?back=" + encodeURIComponent(back) : ""}#billing`} className="text-xs text-muted-foreground underline-offset-4 hover:underline print:hidden">← Back to {student?.name ?? "student"}</Link>
         {ok ? <p className="rounded-2xl bg-primary/10 px-4 py-2 text-sm print:hidden">{ok}</p> : null}
 
-        <div className="flex flex-col gap-6 rounded-2xl bg-card p-8 ring-1 ring-foreground/10 print:rounded-none print:p-0 print:ring-0">
+        <div className="record-summary print:hidden">
+          <div>Invoice total<strong>{formatInr(inv.totalInr)}</strong></div>
+          <div>Received<strong>{formatInr(paidInr)}</strong></div>
+          <div>Balance due<strong className={balanceInr ? "work-warn" : "work-success"}>{formatInr(balanceInr)}</strong></div>
+        </div>
+        <div className="flex flex-col gap-6 rounded-2xl admin-invoice bg-card p-4 sm:p-8 ring-1 ring-foreground/10 print:rounded-none print:p-0 print:ring-0">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="text-lg font-semibold">{SCHOOL.name}</div>

@@ -14,12 +14,15 @@ export async function getFleetOverview() {
   const monthStart = `${today.slice(0, 7)}-01`;
   const monthStartDate = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [vs, fuel, services, bds, fineRows] = await Promise.all([
+  const [vs, fuel, services, bds, fineRows, bookings] = await Promise.all([
     db.select().from(vehicles).orderBy(asc(vehicles.name)),
     db.select().from(fuelLogs).where(gte(fuelLogs.filledOn, monthStart)),
     db.select().from(vehicleServices).where(gte(vehicleServices.servicedOn, monthStart)),
     db.select().from(breakdowns).where(gte(breakdowns.reportedAt, new Date(now.getTime() - 180 * DAY))),
     db.select().from(fines).orderBy(desc(fines.occurredAt)).limit(50),
+    db.select({ id: lessons.id, vehicleId: lessons.vehicleId, startsAt: lessons.startsAt, duration: lessons.durationMinutes })
+      .from(lessons).where(and(eq(lessons.status, "scheduled"), gte(lessons.startsAt, new Date(now.getFullYear(),now.getMonth(),now.getDate()))))
+      .orderBy(asc(lessons.startsAt)),
   ]);
 
   const sum = <T,>(rows: T[], by: (r: T) => number) => rows.reduce((s, r) => s + by(r), 0);
@@ -47,7 +50,9 @@ export async function getFleetOverview() {
 
   return {
     today,
-    vehicles: vs.map((v) => ({ ...v, cost: cost.get(v.id) ?? { fuel: 0, service: 0, repair: 0, breakdowns90: 0 } })),
+    vehicles: vs.map((v) => ({ ...v,
+      booking: bookings.find(l => l.vehicleId === v.id && +l.startsAt + l.duration * 60000 > +now),
+      cost: cost.get(v.id) ?? { fuel: 0, service: 0, repair: 0, breakdowns90: 0 } })),
     due: dueItems(vs.filter((v) => v.status !== "retired"), today),
     ranking,
     monthTotal,

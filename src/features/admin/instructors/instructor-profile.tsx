@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { CameraIcon, PencilIcon } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { IconCamera as CameraIcon, IconPencil as PencilIcon } from "@tabler/icons-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAdminForm } from "../students/action-form";
 import type { FormState } from "../students/form-state";
 import { box, field, initials, Item } from "../students/profile-ui";
 import { saveInstructor, uploadInstructorPhoto } from "./actions";
@@ -49,12 +50,10 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
   const router = useRouter();
   const [editing, setEditing] = useState(creating);
   const [formKey, setFormKey] = useState(0);
-  const [result, save, saving] = useActionState<FormState, FormData>(async (prev, fd) => {
-    const r = await saveInstructor(prev, fd);
-    if (r.ok && !creating) setEditing(false);
-    if (r.ok && creating && r.instructorId) router.push(`/admin/instructors/${r.instructorId}?ok=${encodeURIComponent("Instructor added. They sign in with their email and the default password.")}`);
-    return r;
-  }, {});
+  const { state: result, submit: save, pending: saving, clear } = useAdminForm(saveInstructor, result => {
+    if (!creating) setEditing(false);
+    else if (result.instructorId) router.push(`/admin/instructors/${result.instructorId}?ok=${encodeURIComponent("Instructor added. They sign in with their email and the default password.")}`);
+  });
   const [name, setName] = useState(instructor?.name ?? "");
   const [preview, setPreview] = useState<string | null>(null);
   const [photoMsg, setPhotoMsg] = useState<FormState>({});
@@ -71,6 +70,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
     startUpload(async () => setPhotoMsg(await uploadInstructorPhoto({}, fd)));
   };
   const cancel = () => {
+    clear();
     setEditing(false);
     setName(instructor?.name ?? "");
     setFormKey((k) => k + 1);
@@ -79,7 +79,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
   const v = instructor;
 
   return (
-    <form key={formKey} action={save} className="flex flex-col gap-5 sm:flex-row">
+    <form key={formKey} onSubmit={save} className="flex flex-col gap-5 sm:flex-row">
       {v ? <input type="hidden" name="id" value={v.id} /> : null}
 
       <button
@@ -110,7 +110,7 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
       <input ref={fileRef} type="file" name={creating ? "photo" : undefined} accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="admin-profile-heading flex items-start justify-between gap-3">
           {creating ? (
             <Item label="Name" className="max-w-md flex-1">
               <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className={field} />
@@ -125,9 +125,9 @@ export function InstructorProfile({ instructor, photoUrl, joined }: { instructor
             </div>
           )}
           <div className={cn("flex shrink-0 items-center gap-2", creating && "pt-4")}>
-            {result.error ? <span className="max-w-xs text-xs text-destructive">{result.error}</span> : null}
+            {result.error ? <span role="alert" className="max-w-xs text-xs text-destructive">{result.error}</span> : null}
             {photoMsg.error ? <span className="text-xs text-destructive">{photoMsg.error}</span> : null}
-            {!editing && result.ok ? <span className="text-xs text-emerald-700 dark:text-emerald-400">Saved</span> : null}
+            {!editing && result.ok ? <span role="status" className="text-xs text-emerald-700 dark:text-emerald-400">Saved</span> : null}
             {creating ? (
               <>
                 <Link href="/admin/instructors" className={buttonVariants({ variant: "ghost", size: "sm" })}>

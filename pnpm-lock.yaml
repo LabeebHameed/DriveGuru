@@ -17,6 +17,9 @@ importers:
       '@next/env':
         specifier: 16.4.2
         version: 16.4.2
+      '@tabler/icons-react':
+        specifier: ^3.60.0
+        version: 3.60.0(react@19.3.0)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -35,6 +38,9 @@ importers:
       lucide-react:
         specifier: ^1.28.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.0)
+      mapbox-gl:
+        specifier: ^3.37.1
+        version: 3.37.1
       maplibre-gl:
         specifier: ^6.23.0
         version: 6.23.0(@types/react@19.3.4)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
@@ -1320,6 +1326,14 @@ packages:
 
   '@swc/helpers@0.5.23':
     resolution: {integrity: sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==}
+
+  '@tabler/icons-react@3.60.0':
+    resolution: {integrity: sha512-A9FnJKTUQV76akd5hs+v6VdyJYa7fm6lJqzHAuRovCnB2a0S4F9CaM5awhazHiP9JSGk+hGHBj4WZs0X7g5MEQ==}
+    peerDependencies:
+      react: '>= 16'
+
+  '@tabler/icons@3.60.0':
+    resolution: {integrity: sha512-2oeGU2JMCYa8H4jBDmXYRywgKJokKq649wlYFK4M0u0yCYciPKNTujL8O+ENF/wIqviI3nECRvv9s5Yy7nrjhQ==}
 
   '@tailwindcss/node@4.3.5':
     resolution: {integrity: sha512-yT53FzV4ke0cr/BguDxhWMpm5MJu1O2muzk+tKw6lKHjODAsYArBbWwFbJiaksfzFv1tpkO9QHGzmfs1hJT66g==}
@@ -2947,6 +2961,9 @@ packages:
 
   magic-string@1.5.1:
     resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
+
+  mapbox-gl@3.37.1:
+    resolution: {integrity: sha512-C/Xil82aedkUNJve/VMZXCD4m0DvZ2Oi3l3qrok6i+5C2sUAvQtv20wVPmS80JZBN05BQWFEYvCgQ/95M0tmIQ==}
 
   maplibre-gl@6.23.0:
     resolution: {integrity: sha512-/kOeMwJjW2AcxMjN6N2ygvE2XtsesllucSF+SdWKwX6s4eqVKYWCvin4auSTckbzcUuJ4EqJjv/194duoxFtLw==}
@@ -4792,6 +4809,13 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
+  '@tabler/icons-react@3.60.0(react@19.3.0)':
+    dependencies:
+      '@tabler/icons': 3.60.0
+      react: 19.3.0
+
+  '@tabler/icons@3.60.0': {}
+
   '@tailwindcss/node@4.3.5':
     dependencies:
       '@jridgewell/remapping': 2.3.5
@@ -6430,6 +6454,8 @@ snapshots:
   magic-string@1.5.1:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  mapbox-gl@3.37.1: {}
 
   maplibre-gl@6.23.0(@types/react@19.3.4)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0)):
     dependencies:

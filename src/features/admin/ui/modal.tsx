@@ -1,7 +1,7 @@
 "use client"
 
-import { createContext, useContext, useRef } from "react"
-import { XIcon } from "lucide-react"
+import { createContext, useContext, useRef, useId, useState } from "react"
+import { IconX as XIcon } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -25,11 +25,14 @@ function Dialog({
   className?: string
   children: React.ReactNode
 }) {
+  const titleId = useId()
+  const [revision, setRevision] = useState(0)
   const close = () => dialogRef.current?.close()
   return (
     <dialog
       ref={dialogRef}
-      aria-label={typeof title === "string" ? title : undefined}
+      onClose={() => setRevision(value => value + 1)}
+      aria-labelledby={titleId}
       // A click on the backdrop lands on the <dialog> itself, never on its padded content wrapper.
       onClick={(e) => {
         e.stopPropagation()
@@ -43,12 +46,12 @@ function Dialog({
     >
       <div className="flex flex-col gap-4 p-5">
         <div className="flex items-start justify-between gap-2">
-          <h2 className="text-base font-medium">{title}</h2>
+          <h2 id={titleId} className="text-base font-medium">{title}</h2>
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={close}>
             <XIcon />
           </Button>
         </div>
-        <CloseContext.Provider value={close}>{children}</CloseContext.Provider>
+        <CloseContext.Provider key={revision} value={close}>{children}</CloseContext.Provider>
       </div>
     </dialog>
   )
@@ -114,6 +117,7 @@ export function RowModal({
   const open = () => ref.current?.showModal()
   return (
     <tr
+      aria-haspopup="dialog"
       tabIndex={0}
       onClick={open}
       onKeyDown={(e) => {

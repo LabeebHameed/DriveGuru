@@ -1,4 +1,7 @@
-import { HouseIcon, LogOutIcon } from "lucide-react"
+import {
+  IconHome as HouseIcon,
+  IconLogout as LogOutIcon
+} from "@tabler/icons-react"
 import { logout } from "@/app/login/actions"
 import { Logo } from "@/components/logo"
 import { MobileTabs, type MobileTab } from "./mobile-tabs"

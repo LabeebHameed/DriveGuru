@@ -55,7 +55,7 @@ export async function listStudents(q?: string) {
   const enrolIds = enrolRows.map((e) => e.enrollment.id);
   const [lessonRows, licenceRows, invoiceRows, paymentRows, docRows] = await Promise.all([
     enrolIds.length
-      ? db.select({ enrollmentId: lessons.enrollmentId, kind: lessons.kind, status: lessons.status, lateCancel: lessons.lateCancel }).from(lessons).where(inArray(lessons.enrollmentId, enrolIds))
+      ? db.select({ enrollmentId: lessons.enrollmentId, startsAt: lessons.startsAt, kind: lessons.kind, status: lessons.status, lateCancel: lessons.lateCancel }).from(lessons).where(inArray(lessons.enrollmentId, enrolIds))
       : [],
     db.select({ studentId: licenceCases.studentId, stage: licenceCases.stage }).from(licenceCases).where(inArray(licenceCases.studentId, ids)),
     db.select({ studentId: invoices.studentId, total: invoices.totalInr }).from(invoices).where(and(inArray(invoices.studentId, ids), inArray(invoices.status, ["unpaid", "partial", "paid"]))),
@@ -71,6 +71,9 @@ export async function listStudents(q?: string) {
     const paid = paymentRows.filter((p) => p.studentId === s.id).reduce((a, p) => a + p.amount, 0);
     return {
       student: s,
+      activeEnrollment: primary?.enrollment.status === "active" ? primary.enrollment.id : null,
+      next: lessonRows.filter(l => l.status === "scheduled" && l.startsAt >= new Date() && mine.some(e => e.enrollment.id === l.enrollmentId))
+        .sort((a,b) => +a.startsAt - +b.startsAt)[0]?.startsAt,
       state: learnerState(s.active, mine.map((e) => e.enrollment.status)),
       course: primary?.course ?? null,
       progress: primary ? lessonsLeft(primary.course.lessonCount, used) : null,

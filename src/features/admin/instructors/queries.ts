@@ -1,4 +1,5 @@
 import "server-only";
+import { ymd } from "@/server/scheduling/rules";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
@@ -45,17 +46,22 @@ export async function upcomingLeave(today: string, instructorId?: string) {
     .innerJoin(users, eq(instructorLeave.instructorId, users.id))
     .where(and(gte(instructorLeave.toDate, today), instructorId ? eq(instructorLeave.instructorId, instructorId) : undefined))
     .orderBy(asc(instructorLeave.fromDate));
-  return Promise.all(rows.map(async (r) => ({ ...r, affectedLessons: await countScheduledLessons(r.leave.instructorId, r.leave.fromDate, r.leave.toDate) })));
+  return Promise.all(rows.map(async (r) => ({ ...r, ...await leaveConflicts(r.leave.instructorId, r.leave.fromDate, r.leave.toDate) })));
 }
 
-export async function countScheduledLessons(instructorId: string, fromDate: string, toDate: string) {
+export async function leaveConflicts(instructorId: string, fromDate: string, toDate: string) {
   const db = await getDb();
   const { start, end } = leaveRange(fromDate, toDate);
   const rows = await db
-    .select({ id: lessons.id })
+    .select({ id: lessons.id, at: lessons.startsAt })
     .from(lessons)
-    .where(and(eq(lessons.instructorId, instructorId), eq(lessons.status, "scheduled"), gte(lessons.startsAt, start), lt(lessons.startsAt, end)));
-  return rows.length;
+    .where(and(eq(lessons.instructorId, instructorId), eq(lessons.status, "scheduled"), gte(lessons.startsAt, start), lt(lessons.startsAt, end)))
+    .orderBy(asc(lessons.startsAt));
+  const first = rows[0];
+  return {
+    affectedLessons: rows.length,
+    conflictHref: first ? `/admin/schedule?date=${ymd(first.at)}&resource=${instructorId}&lesson=${first.id}` : null,
+  };
 }
 
 /** An instructor's next scheduled lessons and their most recent past ones, with who and what they were in. */

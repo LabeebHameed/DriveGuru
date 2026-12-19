@@ -1,0 +1,35 @@
+.financial {
+  --receipts: var(--lime, #397439);
+  --billing: #9299aa;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.financial dl { display:grid; grid-template-columns: repeat(4,1fr); gap:18px; margin: 4px 0 28px; }
+.financial dt,.financial small { color:var(--muted-foreground); }
+.financial dd { font-size:clamp(22px,2.2vw,36px); font-weight:550; letter-spacing:-.035em; overflow-wrap:anywhere; }
+.financial dl div:first-child dd { color:var(--receipts); }
+.financial dl div:nth-child(3) dd { color:var(--amber, #9a5000); }
+.financial section { padding:24px; background:var(--card); border-radius:20px; border:1px solid var(--border); }
+.financial h2 { font-size:18px; font-weight:520; }
+.readout { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:16px 0; font-size:13px; }
+.readout span::before { content:""; display:inline-block; border-radius:50%; width:9px; height:9px; margin-right:6px; background:var(--billing); }
+.readout span:last-child::before { background:var(--receipts); }
+.trend-scroll { overflow-x:auto; padding:18px 4px 40px; }
+.trend-plot { position:relative; height:clamp(220px,39vh,420px); padding-left:72px; display:flex; }
+.trend-axis { width:100%; display:flex; align-items:center; transform:translateY(50%); gap:10px; font-size:12px; color:var(--muted-foreground); position:absolute; left:0; }
+.trend-axis::after { content:""; height:1px; background:var(--border); position:absolute; left:72px; right:0; }
+.trend-plot button { flex:1; position:relative; display:flex; gap:3px; justify-content:center; align-items:end; border-radius:8px; }
+.trend-plot button[aria-pressed=true] { background:color-mix(in srgb,currentColor 7%,transparent); }
+.trend-plot i { width:31%; max-width:32px; border-radius:5px 5px 0 0; background:var(--billing); }
+.trend-plot i+i { background:var(--receipts); }
+.trend-plot small { position:absolute; top:calc(100% + 10px); white-space:nowrap; font-size:12px; }
+@media(max-width:720px) {
+  .financial dl { grid-template-columns:repeat(2,1fr); }
+  .financial section { padding:14px; }
+  .trend-axis { font-size:10px; }
+  .trend-axis::after { left:54px; }
+  .trend-plot { padding-left:54px; }
+  .trend-plot small { font-size:10px; }
+  .financial section { padding-inline:10px; }
+  .trend-plot button { gap:1px; }
+}

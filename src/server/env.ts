@@ -1,6 +1,11 @@
 /** Typed env access. Required values throw in production and fall back to dev defaults locally. */
 
 export const env = {
+  get adminPreview() {
+    return process.env.NODE_ENV === "development"
+      && process.env.DRIVEGURU_ADMIN_PREVIEW === "1"
+      && !process.env.DATABASE_URL;
+  },
   get sessionSecret() {
     const value = process.env.SESSION_SECRET;
     if (value) return value;

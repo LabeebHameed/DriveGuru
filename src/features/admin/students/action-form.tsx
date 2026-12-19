@@ -8,6 +8,23 @@ import { useModalClose } from "@/features/admin/ui/modal";
 import { cn } from "@/lib/utils";
 import type { FormAction, FormState } from "./form-state";
 
+/** React form actions reset uncontrolled fields even for a returned validation error.
+ * Submit in a transition and let the owner decide when to reset the form. */
+export function useAdminForm(action: FormAction, onSaved?: (state: FormState) => void) {
+  const [state, setState] = useState<FormState>({});
+  const [pending, startTransition] = useTransition();
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const next = await action(state, data);
+      setState(next);
+      if (next.ok) onSaved?.(next);
+    });
+  }
+  return { state, submit, pending, clear: () => setState({}) };
+}
+
 /**
  * A form that runs an admin server action and shows its error / message below the fields.
  * It submits through a transition (not the form `action` prop) so a failed submit keeps what was typed.
@@ -19,6 +36,8 @@ export function ActionForm({
   pendingLabel = "Saving…",
   className,
   resetOnSuccess = false,
+  allowReset = false,
+  cancelHref,
   variant = "default",
   successView,
 }: {
@@ -28,14 +47,20 @@ export function ActionForm({
   pendingLabel?: string;
   className?: string;
   resetOnSuccess?: boolean;
+  allowReset?: boolean;
+  cancelHref?: string;
   variant?: "default" | "outline" | "secondary";
   /** Replaces the form after a successful submit (e.g. to show a one-time password). */
   successView?: (state: FormState) => React.ReactNode;
 }) {
-  const [state, setState] = useState<FormState>({});
-  const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLFormElement>(null);
+  const [dirty, setDirty] = useState(false);
   const closeModal = useModalClose();
+  const { state, pending, submit, clear } = useAdminForm(action, () => {
+    setDirty(false);
+    if (resetOnSuccess) ref.current?.reset();
+    closeModal?.();
+  });
 
   if (state.ok && successView) return <>{successView(state)}</>;
 
@@ -43,17 +68,9 @@ export function ActionForm({
     <form
       ref={ref}
       className={cn("flex flex-col gap-3", className)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(async () => {
-          const next = await action(state, fd);
-          setState(next);
-          if (next.ok && resetOnSuccess) ref.current?.reset();
-          // Inside a popup, a saved form dismisses it; the page behind refreshes with the new data.
-          if (next.ok) closeModal?.();
-        });
-      }}
+      onSubmit={submit}
+      onChange={allowReset ? () => { setDirty(true); clear(); } : undefined}
+      onReset={allowReset ? () => { clear(); setDirty(false); } : undefined}
     >
       {children}
       {state.error ? (
@@ -62,7 +79,7 @@ export function ActionForm({
         </p>
       ) : null}
       {state.message ? (
-        <p className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
           {state.message}{" "}
           {state.href ? (
             <Link href={state.href} className="underline underline-offset-4">
@@ -71,11 +88,14 @@ export function ActionForm({
           ) : null}
         </p>
       ) : null}
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant={variant} disabled={pending}>
           {pending && <Spinner />}
           {pending ? pendingLabel : submitLabel}
         </Button>
+        {dirty && <span role="status" className="work-warn">Unsaved changes</span>}
+        {allowReset && <Button type="reset" disabled={pending} variant="ghost">Cancel</Button>}
+        {cancelHref && <Link href={cancelHref} className="rounded-full px-4 py-2 text-sm hover:bg-muted">Cancel</Link>}
       </div>
     </form>
   );

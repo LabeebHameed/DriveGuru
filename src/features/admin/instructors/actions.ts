@@ -8,7 +8,7 @@ import { hashPassword } from "@/server/auth/password";
 import { requireRole } from "@/server/auth/session";
 import { firstError, formToObject, uuid } from "../students/form-data";
 import type { FormState } from "../students/form-state";
-import { countScheduledLessons } from "./queries";
+import { leaveConflicts } from "./queries";
 import { instructorSchema, leaveSchema } from "./schema";
 
 const DEFAULT_PASSWORD = "driveguru";
@@ -78,12 +78,12 @@ export async function addLeave(_prev: FormState, formData: FormData): Promise<Fo
   const v = parsed.data;
   const db = await getDb();
   await db.insert(instructorLeave).values({ instructorId: v.instructorId, fromDate: v.fromDate, toDate: v.toDate, reason: v.reason ?? null });
-  const affected = await countScheduledLessons(v.instructorId, v.fromDate, v.toDate);
+  const { affectedLessons: affected, conflictHref } = await leaveConflicts(v.instructorId, v.fromDate, v.toDate);
   revalidatePath("/admin/instructors");
   revalidatePath(`/admin/instructors/${v.instructorId}`);
   revalidatePath("/admin/schedule");
-  return affected
-    ? { ok: true, message: `Leave saved. ${affected} scheduled lesson${affected === 1 ? "" : "s"} in this range need a new instructor.`, href: `/admin/schedule?date=${v.fromDate}`, hrefLabel: "Reassign in schedule" }
+  return conflictHref
+    ? { ok: true, message: `Leave saved. ${affected} scheduled lesson${affected === 1 ? "" : "s"} in this range need a new instructor.`, href: conflictHref, hrefLabel: "Reassign in schedule" }
     : { ok: true, message: "Leave saved. No scheduled lessons are affected." };
 }
 

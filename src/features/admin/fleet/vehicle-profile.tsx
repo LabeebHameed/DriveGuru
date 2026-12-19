@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useAdminForm } from "../students/action-form";
 import { useState } from "react";
-import { BikeIcon, CarIcon, PencilIcon } from "lucide-react";
+import { IconPencil as PencilIcon } from "@tabler/icons-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { box, field, Item } from "../students/profile-ui";
 import { addVehicle, updateVehicle } from "./actions";
+import { VehiclePortrait } from "./vehicle-portrait";
 import { PAPER_FIELDS, paperStatus, type PaperKey } from "./papers";
 
 export type VehicleValues = {
@@ -38,7 +40,9 @@ export function VehicleProfile({
   contactName = null,
   today,
   error,
+  back,
 }: {
+  back?: string;
   vehicle?: VehicleValues;
   staff: { id: string; name: string; role: string }[];
   contactName?: string | null;
@@ -63,17 +67,18 @@ export function VehicleProfile({
   const [editing, setEditing] = useState(creating);
   const [key, setKey] = useState(0);
   const [type, setType] = useState(v.type);
-  const Icon = type === "car" ? CarIcon : BikeIcon;
+  const { state, submit, pending, clear } = useAdminForm((_, form) => creating ? addVehicle(form) : updateVehicle(form), () => setEditing(false));
 
   return (
-    <form key={key} action={creating ? addVehicle : updateVehicle} className="flex flex-col gap-5 sm:flex-row">
+    <form key={key} onSubmit={submit} className="flex flex-col gap-5 sm:flex-row">
+      {back && <input type="hidden" name="back" value={back} />}
       {creating ? null : <input type="hidden" name="id" value={v.id} />}
-      <div className="flex size-28 shrink-0 items-center justify-center rounded-2xl bg-muted text-muted-foreground ring-1 ring-foreground/10">
-        <Icon className="size-12" strokeWidth={1.5} />
+      <div className="vehicle-art vehicle-profile-art">
+        <VehiclePortrait type={type} name={v.name} />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="admin-profile-heading flex items-start justify-between gap-3">
           {creating ? (
             <Item label="Name" className="max-w-md flex-1">
               <input name="name" required placeholder="Car 7 – Maruti Swift" className={field} />
@@ -88,22 +93,22 @@ export function VehicleProfile({
           </div>
           )}
           <div className={cn("flex shrink-0 items-center gap-2", creating && "pt-4")}>
-            {error ? <span className="max-w-xs text-xs text-destructive">{error}</span> : null}
+
             {creating ? (
               <>
                 <Link href="/admin/vehicles" className={buttonVariants({ variant: "ghost", size: "sm" })}>
                   Cancel
                 </Link>
-                <Button type="submit" size="sm">
+                <Button type="submit" disabled={pending} size="sm">
                   Add vehicle
                 </Button>
               </>
             ) : editing ? (
               <>
-                <Button type="button" variant="ghost" size="sm" onClick={() => (setEditing(false), setKey((k) => k + 1))}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => (clear(), setEditing(false), setKey((k) => k + 1))}>
                   Cancel
                 </Button>
-                <Button type="submit" size="sm">
+                <Button type="submit" disabled={pending} size="sm">
                   Save
                 </Button>
               </>
@@ -116,10 +121,11 @@ export function VehicleProfile({
           </div>
         </div>
 
+        {(state.error || error) && <p role="alert" className="text-destructive">{state.error || error}</p>}
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-x-6 gap-y-3 xl:grid-cols-4">
             <Item label="Registration">
-              {creating ? <input name="regNumber" required placeholder="MH 12 AB 1234" className={cn(field, "uppercase")} /> : <V>{v.regNumber}</V>}
+              {creating ? <input name="regNumber" minLength={3} required placeholder="MH 12 AB 1234" className={cn(field, "uppercase")} /> : <V>{v.regNumber}</V>}
             </Item>
             <Item label="Type">
               {creating ? (
@@ -151,6 +157,11 @@ export function VehicleProfile({
             </Item>
           </div>
 
+          <section id="papers" className="vehicle-paper-panel">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3>Documents & service dates</h3>
+              {!editing && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>Edit dates</Button>}
+            </div>
           <div className="grid grid-cols-2 gap-x-6 gap-y-3 xl:grid-cols-4">
             {PAPER_FIELDS.map((p) => {
               const s = paperStatus(v[p.key], today);
@@ -167,6 +178,7 @@ export function VehicleProfile({
               );
             })}
           </div>
+          </section>
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-3 xl:grid-cols-4">
             <Item label="Breakdown contact" className="col-span-2">

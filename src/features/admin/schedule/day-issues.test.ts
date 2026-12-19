@@ -17,6 +17,9 @@ describe("findDayIssues", () => {
   it("is empty for a clean day", () => {
     expect(findDayIssues([lesson("a", {}), lesson("b", { startsAt: at(7, 45) })], none).size).toBe(0);
   });
+  it.each(["theory", "simulator"])("allows %s without a vehicle", (kind) => {
+    expect(findDayIssues([lesson("a", { kind, vehicleId: null })], none).size).toBe(0);
+  });
   it("flags leave, broken vehicles and missing vehicles", () => {
     const out = findDayIssues(
       [lesson("a", {}), lesson("b", { vehicleId: null, instructorId: "sam" })],

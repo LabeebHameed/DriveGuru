@@ -9,7 +9,7 @@ type Course = { id: string; name: string };
 
 export function LeadForm({ courses }: { courses: Course[] }) {
   return (
-    <ActionForm action={createLead} submitLabel="Add enquiry" resetOnSuccess>
+    <ActionForm className="rounded-2xl p-5 ring-1 ring-foreground/10" cancelHref="/admin/students?status=enquiries" action={createLead} submitLabel="Add enquiry" resetOnSuccess>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <FormField label="Name" htmlFor="lead-name">
           <Input id="lead-name" name="name" required />

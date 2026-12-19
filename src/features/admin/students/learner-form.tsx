@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { CameraIcon, CheckCircle2Icon, FileUpIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { IconCamera as CameraIcon, IconCircleCheck as CheckCircle2Icon, IconFileUpload as FileUpIcon } from "@tabler/icons-react";
 import { PointPicker } from "@/components/map/point-picker";
 import { computeInvoice } from "@/server/billing/gst";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatInr } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { createLearner } from "./actions";
-import type { FormState } from "./form-state";
+import { useAdminForm } from "./action-form";
 import { enrolmentInvoiceLines, halfOf, isPerLesson } from "./logic";
 import { CardRow, field, initials, Item } from "./profile-ui";
 
@@ -99,7 +99,7 @@ export function LearnerForm({
   prefill?: LearnerPrefill;
   cancelHref?: string;
 }) {
-  const [result, submit, saving] = useActionState<FormState, FormData>(createLearner, {});
+  const { state: result, submit, pending: saving } = useAdminForm(createLearner);
   const [name, setName] = useState(prefill.name ?? "");
   const [courseId, setCourseId] = useState(prefill.courseId ?? courses[0]?.id ?? "");
   const [lessons, setLessons] = useState("5");
@@ -140,7 +140,7 @@ export function LearnerForm({
   }
 
   return (
-    <form action={submit} className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
+    <form onSubmit={submit} className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
       {prefill.leadId ? <input type="hidden" name="leadId" value={prefill.leadId} /> : null}
 
       {/* Profile: same sequence as the student page */}
@@ -177,12 +177,12 @@ export function LearnerForm({
         />
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex items-start justify-between gap-3">
+          <div className="admin-profile-heading flex items-start justify-between gap-3">
             <Item label="Name" className="max-w-md flex-1">
               <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className={field} />
             </Item>
             <div className="flex shrink-0 items-center gap-2 pt-4">
-              {result.error ? <span className="max-w-xs text-xs text-destructive">{result.error}</span> : null}
+              {result.error ? <span role="alert" className="max-w-xs text-xs text-destructive">{result.error}</span> : null}
               <Link href={cancelHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>
                 Cancel
               </Link>

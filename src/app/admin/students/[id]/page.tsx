@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { PlusIcon } from "lucide-react";
+import { IconPlus as PlusIcon } from "@tabler/icons-react";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { METHODS, METHOD_LABEL } from "@/features/admin/billing/labels";
@@ -12,6 +12,10 @@ import { first, Notice } from "@/features/admin/fleet/ui";
 import { ActionForm, FormField } from "@/features/admin/students/action-form";
 import { cancelPracticeTest, changeEnrollmentStatus, enrolInCourse, schedulePracticeTest, toggleDocumentVerified, uploadDocument } from "@/features/admin/students/actions";
 import { DOC_LABELS, REQUIRED_DOCS } from "@/features/admin/students/logic";
+import { LicenceSection } from "@/features/admin/licence/licence-section";
+import { getLearnerLicence } from "@/features/admin/licence/queries";
+import { STAGE_LABEL } from "@/features/admin/licence/stages";
+import { ymd } from "@/server/scheduling/rules";
 import { ProfileInline } from "@/features/admin/students/profile-inline";
 import { getPendingPracticeTests, getStudentDetail } from "@/features/admin/students/queries";
 import { Empty, Select, Table } from "@/features/admin/ui";
@@ -35,8 +39,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const d = await getStudentDetail(id);
   if (!d) notFound();
   const result = first(sp.result);
+  const back = first(sp.back);
   const { student, options } = d;
-  const pendingTests = await getPendingPracticeTests(student.id);
+  const [pendingTests, licence] = await Promise.all([getPendingPracticeTests(student.id),getLearnerLicence(id)]);
 
   const photo = d.documents.find((x) => x.type === "photo" && x.isImage);
   const billed = d.invoices.filter((i) => i.status !== "void").reduce((a, i) => a + i.totalInr, 0);
@@ -45,6 +50,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const extraDocTypes = [...new Set(d.documents.map((x) => x.type))].filter((t) => !(REQUIRED_DOCS as readonly string[]).includes(t));
 
   const now = new Date();
+  const active = d.enrolments.find(e => e.enrollment.status === "active")
   const upcoming = d.lessons.filter((x) => x.lesson.status === "scheduled" && x.lesson.startsAt >= now).sort((a, b) => +a.lesson.startsAt - +b.lesson.startsAt);
   const past = d.lessons.filter((x) => !(x.lesson.status === "scheduled" && x.lesson.startsAt >= now)).sort((a, b) => +b.lesson.startsAt - +a.lesson.startsAt);
   const ordered = [...upcoming, ...past];
@@ -96,6 +102,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             }
           >
             <div className="flex flex-col gap-5 text-sm">
+              <Link className="work-chip" href={`/admin/schedule?date=${ymd(l.startsAt)}&lesson=${l.id}`}>Open in Schedule</Link>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-2xl bg-muted/40 p-4">
                 <div>
                   <dt className="text-xs text-muted-foreground">Instructor</dt>
@@ -162,14 +169,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   );
 
   return (
-    <AdminShell
-      title={student.name}
-      actions={
-        <Link href="/admin/students" className={buttonVariants({ variant: "outline" })}>
-          All students
-        </Link>
-      }
-    >
+    <AdminShell title={student.name}>
       <div className="flex flex-col gap-4">
         <Notice error={first(sp.error)}>
           {result === "pass"
@@ -179,6 +179,13 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
               : first(sp.ok) ?? (first(sp.saved) ? "Saved." : null)}
         </Notice>
 
+        <div className="record-summary">
+          <Link href={upcoming.length ? `/admin/schedule?date=${ymd(upcoming[0]!.lesson.startsAt)}&lesson=${upcoming[0]!.lesson.id}` : active ? "/admin/schedule?learner=" + active.enrollment.id : "/admin/schedule"}>
+            Next lesson<strong>{upcoming.length ? formatDateTime(upcoming[0]!.lesson.startsAt) : "Find a time"}</strong></Link>
+          <a href="#licence">Licence progress<strong>{licence ? STAGE_LABEL[licence.learner.stage] : "No case"}</strong></a>
+          <a href="#billing">Balance due<strong className={d.balanceInr ? "work-warn" : "work-success"}>{formatInr(d.balanceInr)}</strong></a>
+        </div>
+        <nav className="day-switch"><a href="#lessons">Lessons</a><a href="#documents">Documents</a><a href="#billing">Invoices & payments</a></nav>
         <section className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
           <ProfileInline
             student={{
@@ -301,7 +308,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div id="documents" className="flex flex-wrap items-center gap-1.5">
                 <span className="mr-1 text-xs font-medium text-muted-foreground">Documents</span>
                 {REQUIRED_DOCS.map((t) => {
                   const doc = latestOfType(t);
@@ -411,7 +418,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <div id="billing" className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="mr-1 text-xs font-medium text-muted-foreground">Payments</span>
                 {d.balanceInr > 0 ? (
                   <span className="font-semibold text-destructive tabular-nums">{formatInr(d.balanceInr)} pending</span>
@@ -428,7 +435,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                     <ul className="flex flex-col divide-y text-sm">
                       {d.invoices.map((inv) => (
                         <li key={inv.id} className="flex items-center justify-between gap-2 py-2">
-                          <Link href={`/admin/students/${student.id}/invoices/${inv.id}`} className="font-medium underline underline-offset-4">
+                          <Link href={`/admin/students/${student.id}/invoices/${inv.id}${back ? "?back=" + encodeURIComponent(back) : ""}`} className="font-medium underline underline-offset-4">
                             {inv.number}
                           </Link>
                           <span className="flex items-center gap-3 text-muted-foreground">
@@ -481,7 +488,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
         </section>
 
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
+          <div id="lessons" className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-medium">
               Lessons <span className="font-normal text-muted-foreground">· {upcoming.length} upcoming</span>
             </h2>
@@ -494,6 +501,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
           {ordered.length ? lessonTable(ordered.slice(0, LESSON_ROWS)) : <Empty>No lessons yet.</Empty>}
         </section>
       </div>
+      {licence && <details className="licence-tools" open={first(sp.ok) || first(sp.error) ? true : undefined}><summary>Licence records & driving test</summary><LicenceSection d={licence} /></details>}
     </AdminShell>
   );
 }

@@ -19,6 +19,10 @@ export default async function ConvertPage({ params }: { params: Promise<{ id: st
 
   return (
     <AdminShell title={`Convert ${lead.name} to a student`}>
+      <p className="work-note">From the enquiry · {[
+        lead.name, lead.phone, lead.email, lead.courseId && "Course", lead.pickupAddress && "Pickup address",
+        lead.preferredTime, lead.hasLearnerLicence && "Learner’s licence", lead.wantsFemaleInstructor && "Instructor preference",
+      ].filter(Boolean).join(" · ")}</p>
       <LearnerForm
         courses={options.courses}
         instructors={options.instructors}

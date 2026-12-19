@@ -81,7 +81,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
               {trials.map(({ lesson, instructorName, vehicleName }) => (
                 <li key={lesson.id} className="flex items-center justify-between rounded-2xl px-4 py-2 text-sm ring-1 ring-foreground/10">
                   <span>
-                    {formatDate(lesson.startsAt)}, {formatTime(lesson.startsAt)} · {lesson.durationMinutes} min · {instructorName}
+                    <Link className="underline underline-offset-4" href={`/admin/schedule?date=${ymd(lesson.startsAt)}&lesson=${lesson.id}`}>{formatDate(lesson.startsAt)}, {formatTime(lesson.startsAt)}</Link> · {lesson.durationMinutes} min · {instructorName}
                     {vehicleName ? ` · ${vehicleName}` : ""}
                   </span>
                   <Badge variant={lesson.status === "scheduled" ? "secondary" : "outline"}>{lesson.status}</Badge>

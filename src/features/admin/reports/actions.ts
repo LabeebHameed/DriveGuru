@@ -15,5 +15,5 @@ export async function createShareAction(formData: FormData) {
   const token = crypto.randomUUID();
   const db = await getDb();
   await db.insert(reportShares).values({ token, range, createdById: session.sub, expiresAt: new Date(Date.now() + WEEK_MS) });
-  redirect(`/admin?range=${range}&share=${token}#reports`);
+  redirect(`/admin/reports?range=${range}&share=${token}#reports`);
 }

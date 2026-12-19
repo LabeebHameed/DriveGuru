@@ -1,9 +1,10 @@
+import { IconArrowLeft as ArrowLeft } from "@tabler/icons-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import Link from "next/link";
 import { addFine, logFuel, logService, reportBreakdownAction, resolveBreakdown, rotateQrAction, setFineStatus } from "@/features/admin/fleet/actions";
 import { VehicleProfile } from "@/features/admin/fleet/vehicle-profile";
 import { Modal } from "@/features/admin/ui/modal";
@@ -31,11 +32,13 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
   const unresolved = first(sp.unresolved);
   const open = d.breakdowns.filter((b) => !b.resolvedAt);
   const back = `/admin/vehicles/${id}`;
+  const returnTo = first(sp.back);
+  const listHref = returnTo?.startsWith("/admin/vehicles?") ? returnTo : "/admin/vehicles";
   const unpaidFines = d.fines.filter((f) => f.status === "unpaid");
 
   return (
     <AdminShell
-      title="Vehicle">
+      title={v.name} actions={<Link className="work-chip" href={`/admin/schedule?view=vehicles&resource=${id}`}>Schedule</Link>}>
       <div className="flex flex-col gap-6">
         <Notice error={first(sp.error)}>
           {moved != null
@@ -51,8 +54,14 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
                   : null}
         </Notice>
 
-        <section className="flex flex-col gap-4 rounded-2xl p-5 ring-1 ring-foreground/10">
+        <nav aria-label="Vehicle sections" className="flex flex-wrap items-center gap-2">
+          <Link href={listHref} className="work-chip"><ArrowLeft size={14} aria-hidden />Vehicles</Link>
+          <a className="work-chip" href="#papers">Documents</a>
+          <a className="work-chip" href="#maintenance">Maintenance</a>
+        </nav>
+        <section className="vehicle-detail-panel flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
           <VehicleProfile
+            key={first(sp.saved)} back={first(sp.back)}
             vehicle={{
               id: v.id,
               name: v.name,
@@ -72,6 +81,9 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
             today={today}
           />
 
+        </section>
+        <section className="vehicle-detail-panel flex flex-col gap-3 rounded-2xl p-4 sm:p-5" id="maintenance">
+          <h2 className="text-base font-semibold">Maintenance & costs</h2>
           <div className="flex flex-col divide-y border-t text-sm [&>div]:py-2">
             {/* QR sticker and check-outs */}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -421,7 +433,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
               <tbody>
                 {d.upcoming.map((l) => (
                   <tr key={l.id}>
-                    <td>{formatDateTime(l.startsAt)}</td>
+                    <td><Link className="underline underline-offset-4" href={`/admin/schedule?view=vehicles&date=${ymd(l.startsAt)}&lesson=${l.id}`}>{formatDateTime(l.startsAt)}</Link></td>
                     <td>{l.student ?? "—"}</td>
                     <td>{l.instructor}</td>
                     <td>{l.kind}</td>

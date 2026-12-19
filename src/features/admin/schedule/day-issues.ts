@@ -7,6 +7,7 @@ export type DayLesson = {
   vehicleId: string | null;
   startsAt: Date;
   durationMinutes: number;
+  kind?: string;
   status: "scheduled" | "completed" | "cancelled" | "no_show";
 };
 
@@ -22,8 +23,8 @@ export function findDayIssues(
   for (const l of lessons) {
     if (l.status !== "scheduled") continue;
     if (ctx.instructorsOnLeave.has(l.instructorId)) add(l.id, "Instructor on leave");
-    if (!l.vehicleId) add(l.id, "No vehicle");
-    else if (ctx.unavailableVehicles.has(l.vehicleId)) add(l.id, "Vehicle unavailable");
+    if (!l.vehicleId && l.kind !== "simulator" && l.kind !== "theory") add(l.id, "No vehicle");
+    if (l.vehicleId && ctx.unavailableVehicles.has(l.vehicleId)) add(l.id, "Vehicle unavailable");
     for (const o of live) {
       if (o.id === l.id || !overlaps(l.startsAt, l.durationMinutes, o.startsAt, o.durationMinutes)) continue;
       if (o.instructorId === l.instructorId) add(l.id, "Instructor double-booked");

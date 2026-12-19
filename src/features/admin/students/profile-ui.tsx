@@ -16,7 +16,7 @@ export const initials = (name: string) =>
 
 export function Item({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
-    <label className={cn("flex min-w-0 flex-col", className)}>
+    <label className={cn("admin-profile-field flex min-w-0 flex-col", className)}>
       <span className="px-[9px] text-xs text-muted-foreground">{label}</span>
       {children}
     </label>

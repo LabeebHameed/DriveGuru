@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useRef, useState, useTransition } from "react";
-import { CameraIcon, PencilIcon } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { IconCamera as CameraIcon, IconPencil as PencilIcon } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAdminForm } from "./action-form";
 import { updateProfile, uploadDocument } from "./actions";
 import type { FormState } from "./form-state";
 import { box, field, initials, Item } from "./profile-ui";
@@ -40,19 +41,15 @@ function V({ children, className }: { children: React.ReactNode; className?: str
  * (and the photo) can be changed in place, with Save / Cancel.
  */
 export function ProfileInline({ student, photoUrl, joined }: { student: ProfileValues; photoUrl: string | null; joined: string }) {
-  const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  const [result, save, saving] = useActionState<FormState, FormData>(async (prev, fd) => {
-    const r = await updateProfile(prev, fd);
-    if (r.ok) setEditing(false);
-    return r;
-  }, {});
+  const { state: result, submit: save, pending: saving, clear } = useAdminForm(updateProfile, () => setEditing(false));
   const [photoMsg, setPhotoMsg] = useState<FormState>({});
   const [uploading, startUpload] = useTransition();
 
   const cancel = () => {
+    clear();
     setEditing(false);
     setFormKey((k) => k + 1); // remount inputs with the saved values
   };
@@ -67,7 +64,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
   };
 
   return (
-    <form key={formKey} ref={formRef} action={save} className="flex flex-col gap-5 sm:flex-row">
+    <form key={formKey} onSubmit={save} className="flex flex-col gap-5 sm:flex-row">
       <input type="hidden" name="studentId" value={student.id} />
 
       <button
@@ -98,7 +95,7 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="admin-profile-heading flex items-start justify-between gap-3">
           <div className="max-w-md min-w-0 flex-1">
             {editing ? (
               <input name="name" aria-label="Name" defaultValue={student.name} required className={cn(field, "h-10 text-2xl font-semibold")} />
@@ -107,9 +104,9 @@ export function ProfileInline({ student, photoUrl, joined }: { student: ProfileV
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {result.error ? <span className="text-xs text-destructive">{result.error}</span> : null}
+            {result.error ? <span role="alert" className="text-xs text-destructive">{result.error}</span> : null}
             {photoMsg.error ? <span className="text-xs text-destructive">{photoMsg.error}</span> : null}
-            {!editing && result.ok ? <span className="text-xs text-emerald-700 dark:text-emerald-400">Saved</span> : null}
+            {!editing && result.ok ? <span role="status" className="text-xs text-emerald-700 dark:text-emerald-400">Saved</span> : null}
             {editing ? (
               <>
                 <Button type="button" variant="ghost" size="sm" onClick={cancel} disabled={saving}>

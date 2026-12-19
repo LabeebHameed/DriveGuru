@@ -58,11 +58,11 @@ const newVehicle = z.object({
 export async function addVehicle(formData: FormData) {
   await requireAdmin();
   const parsed = newVehicle.safeParse(raw(formData));
-  if (!parsed.success) back("/admin/vehicles/new", { error: "Check the vehicle details (name, registration, type)." });
+  if (!parsed.success) return { error: "Check the vehicle name, registration and type." };
   const db = await getDb();
   const reg = parsed.data.regNumber.toUpperCase();
   const [dupe] = await db.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.regNumber, reg)).limit(1);
-  if (dupe) back("/admin/vehicles/new", { error: `Registration ${reg} already exists.` });
+  if (dupe) return { error: `Registration ${reg} already exists.` };
   const [row] = await db.insert(vehicles).values({ ...parsed.data, regNumber: reg, qrSecret: newQrSecret() }).returning({ id: vehicles.id });
   redirect(`/admin/vehicles/${row!.id}`);
 }
@@ -80,8 +80,7 @@ const updateVehicleSchema = z.object({
 export async function updateVehicle(formData: FormData) {
   await requireAdmin();
   const parsed = updateVehicleSchema.safeParse(raw(formData));
-  const id = str(formData, "id");
-  if (!parsed.success) back(`/admin/vehicles/${id}`, { error: "Check the vehicle details." });
+  if (!parsed.success) return { error: "Check the vehicle details." };
   const { id: vid, ...rest } = parsed.data;
   const db = await getDb();
   await db.update(vehicles).set(rest).where(eq(vehicles.id, vid));
@@ -91,7 +90,8 @@ export async function updateVehicle(formData: FormData) {
     await rerouteVehicle(vid, new Date());
     revalidatePath("/admin/routes");
   }
-  back(`/admin/vehicles/${vid}`, { saved: 1 });
+  const list = str(formData, "back");
+  back(`/admin/vehicles/${vid}`, { saved: 1, ...(list.startsWith("/admin/vehicles?") && { back: list }) });
 }
 
 const serviceSchema = z.object({

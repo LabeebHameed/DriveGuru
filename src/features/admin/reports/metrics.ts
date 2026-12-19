@@ -27,6 +27,7 @@ export type Metrics = {
   label: string;
   start: Date;
   end: Date;
+  trend: {label: string; billed: number; collected: number}[];
   incomeInr: number;
   byCategory: Record<Category, number>;
   byMethod: Record<Method, number>;
@@ -52,6 +53,7 @@ export async function getMetrics(range: ReportRange, now = new Date()): Promise<
   // Payments in range, each tagged with its invoice's course (if it came from an enrolment).
   const paid = await db
     .select({
+      paidAt: payments.paidAt,
       invoiceId: payments.invoiceId,
       amountInr: payments.amountInr,
       method: payments.method,
@@ -88,10 +90,22 @@ export async function getMetrics(range: ReportRange, now = new Date()): Promise<
   }
   const perCourse = [...courseTotals].map(([name, amountInr]) => ({ name, amountInr })).sort((a, b) => b.amountInr - a.amountInr);
 
-  const [billed] = await db
-    .select({ n: sum(invoices.totalInr) })
+  const issued = await db
+    .select({ at: invoices.issuedAt, amount: invoices.totalInr })
     .from(invoices)
     .where(and(gte(invoices.issuedAt, start), lt(invoices.issuedAt, end), ne(invoices.status, "void")));
+  const trend = [];
+  const cursor = new Date(start);
+  const index = (d: Date) => range === "today" ? Math.floor(d.getHours()/3) : Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) - Date.UTC(start.getFullYear(),start.getMonth(),start.getDate())) / 86400000);
+  while (cursor < end) {
+    const label = range === "today" ? String(cursor.getHours()).padStart(2,"0")+":00"
+      : cursor.toLocaleDateString("en-IN", { day: "numeric", month:"short" });
+    trend.push({ label, billed:0, collected:0 });
+    if (range === "today") cursor.setHours(cursor.getHours()+3);
+    else cursor.setDate(cursor.getDate()+1);
+  }
+  for (const row of issued) trend[index(row.at)]!.billed += row.amount;
+  for (const row of paid) trend[index(row.paidAt)]!.collected += row.amountInr;
   const { outstandingInr } = invoiceTotals(await listInvoices());
 
   // Lessons delivered, per vehicle and overall.
@@ -151,7 +165,8 @@ export async function getMetrics(range: ReportRange, now = new Date()): Promise<
     byCategory,
     byMethod,
     perCourse,
-    billedInr: num(billed?.n),
+    trend,
+    billedInr: issued.reduce((sum,row) => sum + row.amount, 0),
     collectedInr: incomeInr,
     outstandingInr,
     lessonsDelivered,

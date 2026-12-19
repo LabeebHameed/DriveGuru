@@ -9,3 +9,13 @@ export function matchesSearch(q: string | undefined, ...fields: (string | null |
   if (!term) return true
   return fields.some((f) => f?.toLowerCase().includes(term))
 }
+
+/** Clamp page numbers after filtering so a stale URL never produces a blank table. */
+export function pageBounds(total: number, requested?: string) {
+  const size = 10
+  const pages = Math.ceil(total / size)
+  const current = Math.max(1, Math.min(pages, Math.floor(Number(requested)) || 1))
+  const start = (current - 1) * size
+  const end = Math.min(total, start + size)
+  return { start, end, current, pages }
+}

@@ -1,14 +1,18 @@
 import Link from "next/link"
-import { ChevronDownIcon, SearchIcon } from "lucide-react"
+import { IconSearch as SearchIcon } from "@tabler/icons-react"
+import { pageBounds } from "../list"
+import { initials } from "../students/profile-ui"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+
+export { AddMenu } from "./add-menu"
 
 /** Admin-only building blocks on top of the shared UI kit. Plain HTML + Tailwind, server-safe. */
 
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
+    <div className="admin-table overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
       <table className={cn("w-full text-sm [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_thead]:bg-muted/50 [&_tbody_tr]:border-t", className)} {...props} />
     </div>
   )
@@ -25,11 +29,11 @@ export function Textarea({ className, ...props }: React.ComponentProps<"textarea
   return <textarea className={cn(control, "min-h-20", className)} {...props} />
 }
 
-export function StatCard({ label, value, hint, className }: { label: string; value: React.ReactNode; hint?: React.ReactNode; className?: string }) {
+export function StatCard({ label, value, hint, className, icon }: { icon?: React.ReactNode; label: string; value: React.ReactNode; hint?: React.ReactNode; className?: string }) {
   return (
-    <Card size="sm" className={className}>
+    <Card data-stat="" size="sm" className={className}>
       <CardHeader>
-        <CardTitle className="text-sm text-muted-foreground">{label}</CardTitle>
+        <CardTitle className="text-sm text-muted-foreground">{icon}{label}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="text-2xl font-semibold tabular-nums">{value}</div>
@@ -42,7 +46,7 @@ export function StatCard({ label, value, hint, className }: { label: string; val
 export function Section({ title, actions, children, className }: { title: string; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("flex flex-col gap-3", className)}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">{title}</h2>
         {actions}
       </div>
@@ -52,16 +56,19 @@ export function Section({ title, actions, children, className }: { title: string
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">{children}</p>
+  return <p role="status" className="admin-empty rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">{children}</p>
 }
 
 /** Class for a table row whose RowLink stretches over the whole row. */
 export const ROW = "relative cursor-pointer hover:bg-muted/50"
 
 /** The one link of a row: its ::after covers the row (give the <tr> the ROW class), so the whole row is clickable. */
-export function RowLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+export function RowLink({ href, className, children, person }: { person?: boolean; href: string; className?: string; children: React.ReactNode }) {
   return (
     <Link href={href} className={cn("font-medium after:absolute after:inset-0 after:content-['']", className)}>
+      {person && typeof children === "string" && (
+        <span className="admin-initials" aria-hidden="true">{initials(children)}</span>
+      )}
       {children}
     </Link>
   )
@@ -70,7 +77,7 @@ export function RowLink({ href, className, children }: { href: string; className
 /** List-page toolbar: search (+ filter chips) on the left, the Add action on the right. */
 export function Toolbar({ children, actions }: { children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="admin-toolbar flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">{children}</div>
       {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
     </div>
@@ -80,9 +87,9 @@ export function Toolbar({ children, actions }: { children: React.ReactNode; acti
 /** GET search box (`?q=`). `keep` carries other query params (like the status filter) through the submit. */
 export function SearchForm({ q, placeholder, keep }: { q?: string; placeholder: string; keep?: Record<string, string | undefined> }) {
   return (
-    <form className="relative w-full max-w-xs">
+    <form className="admin-search relative w-full max-w-xs" key={q} role="search">
       {Object.entries(keep ?? {}).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <button type="submit" aria-label="Search records" className="absolute inset-y-0 left-0 grid w-9 place-items-center rounded-full text-muted-foreground hover:text-foreground"><SearchIcon size={15} /></button>
       <input
         name="q"
         type="search"
@@ -98,10 +105,11 @@ export function SearchForm({ q, placeholder, keep }: { q?: string; placeholder: 
 /** Pill links for a `?status=` style filter. */
 export function FilterChips({ options, active, hrefFor }: { options: { value: string; label: string }[]; active: string; hrefFor: (value: string) => string }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="admin-filters">
       {options.map((o) => (
         <Link
           key={o.value}
+          aria-current={o.value === active ? "true" : undefined}
           href={hrefFor(o.value)}
           className={cn("rounded-full px-3 py-1 text-sm", o.value === active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
         >
@@ -112,22 +120,16 @@ export function FilterChips({ options, active, hrefFor }: { options: { value: st
   )
 }
 
-/** A button that opens a small menu of links (no client JS: a <details>). */
-export function AddMenu({ label, items }: { label: string; items: { href: string; label: string; hint?: string }[] }) {
-  return (
-    <details className="group relative">
-      <summary className={cn(buttonVariants(), "cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden")}>
-        {label}
-        <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="absolute right-0 z-10 mt-1 flex w-60 flex-col gap-0.5 rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10">
-        {items.map((i) => (
-          <Link key={i.href} href={i.href} className="flex flex-col rounded-xl px-3 py-2 text-sm hover:bg-muted">
-            <span className="font-medium">{i.label}</span>
-            {i.hint ? <span className="text-xs text-muted-foreground">{i.hint}</span> : null}
-          </Link>
-        ))}
-      </div>
-    </details>
-  )
+/** The same filtered result supplies both the page slice and its navigation. */
+export function recordPage(total: number, requested: string | undefined, href: string) {
+  const { start, end, current, pages } = pageBounds(total, requested)
+  const link = (page: number) => href + (href.includes("?") ? "&" : "?") + "page=" + page
+  const controls = pages > 1 ? (
+    <nav className="admin-pagination" aria-label="Record pages">
+      <span>{start + 1}–{end} of {total}</span>
+      {current > 1 && <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={link(current - 1)}>Previous</Link>}
+      {current < pages && <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={link(current + 1)}>Next</Link>}
+    </nav>
+  ) : null
+  return { start, end, controls }
 }

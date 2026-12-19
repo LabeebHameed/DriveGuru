@@ -27,7 +27,7 @@ export function ActionForm({
       <Button type="submit" variant={variant} size={size} disabled={pending}>
         {pending ? "Working…" : label}
       </Button>
-      {state.message ? <p className={state.ok ? "max-w-64 text-xs text-muted-foreground" : "max-w-64 text-xs text-destructive"}>{state.message}</p> : null}
+      {state.message ? <p role={state.ok ? "status" : "alert"} className={state.ok ? "max-w-64 text-xs text-muted-foreground" : "max-w-64 text-xs text-destructive"}>{state.message}</p> : null}
     </form>
   )
 }

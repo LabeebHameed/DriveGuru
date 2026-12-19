@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gte, lt, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
-import { courses, enrollments, instructorLeave, lessons, users, vehicles } from "@/db/schema";
+import { courses, enrollments, instructorLeave, leads, lessons, users, vehicles } from "@/db/schema";
 import { ymd } from "@/server/scheduling/rules";
 import { findDayIssues } from "./day-issues";
 
@@ -31,12 +31,15 @@ export async function getDaySchedule(day: Date) {
       .select({
         lesson: lessons,
         student: student.name,
+        studentId: student.id,
+        lead: leads.name,
         instructor: instructor.name,
         vehicle: vehicles.name,
         course: courses.name,
       })
       .from(lessons)
       .leftJoin(enrollments, eq(enrollments.id, lessons.enrollmentId))
+      .leftJoin(leads, eq(leads.id, lessons.leadId))
       .leftJoin(student, eq(student.id, enrollments.studentId))
       .leftJoin(courses, eq(courses.id, enrollments.courseId))
       .innerJoin(instructor, eq(instructor.id, lessons.instructorId))
@@ -44,7 +47,7 @@ export async function getDaySchedule(day: Date) {
       .where(and(gte(lessons.startsAt, start), lt(lessons.startsAt, end)))
       .orderBy(asc(lessons.startsAt)),
     db
-      .select({ id: enrollments.id, student: users.name, course: courses.name })
+      .select({ id: enrollments.id, student: users.name, course: courses.name, minutes: courses.lessonMinutes, type: courses.vehicleType, instructorId: enrollments.instructorId, vehicleId: enrollments.vehicleId })
       .from(enrollments)
       .innerJoin(users, eq(users.id, enrollments.studentId))
       .innerJoin(courses, eq(courses.id, enrollments.courseId))
@@ -56,7 +59,8 @@ export async function getDaySchedule(day: Date) {
   const unavailable = new Set(fleet.filter((v) => v.status !== "available").map((v) => v.id));
   const rows = dayLessons.map((r) => ({
     ...r.lesson,
-    student: r.student ?? "Trial learner",
+    student: r.student ?? r.lead ?? "Trial learner",
+    studentId: r.studentId,
     instructorName: r.instructor,
     vehicleName: r.vehicle,
     courseName: r.course,

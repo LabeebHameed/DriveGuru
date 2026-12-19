@@ -1,6 +1,6 @@
 "use client";
 
-import { PrinterIcon } from "lucide-react";
+import { IconPrinter as PrinterIcon } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 
 export function PrintButton() {
