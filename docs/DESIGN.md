@@ -1,418 +1,344 @@
 # DriveGuru design language
 
-DriveGuru uses **Scout's** design language. Every value below was taken from Scout's
-web app (`Scout/apps/web/src`): `globals.css`, `components/ui/*`, and the Run,
-Sources and Postings screens. When this doc and Scout disagree, Scout wins: copy
-the Scout code and update this doc.
+DriveGuru uses **Scout's** design language: the vhadheeb Scout
+(`Projects/Archive/Scout`, remote `github.com/vhadheeb/scout`), **not** the older
+`Projects/Scout` (labeeb-hameed-v). Every value here was read from
+`Archive/Scout/apps/web/src`: `app/globals.css`, `lib/table-ui.ts`,
+`components/app-sidebar.tsx`, `components/page-shell.tsx`, `components/table/*`,
+`components/ui/*`, `components/dashboard/cards.tsx`. When this doc and that Scout
+disagree, Scout wins: copy the Scout code and update this doc.
 
-**Where DriveGuru is today:** the tokens (`src/app/globals.css`), fonts (Geist), `Button`
-and the Tailwind v4 + tw-animate-css + Base UI stack already match Scout. The shell,
-lists, filters, detail views, spacing and motion do not. This doc fixes all of them.
+The feel in one line: **quiet and dense, in DriveGuru's own warm light palette.** Flat surfaces joined by
+hairlines, small light type, one bright action per area, depth only on controls, and
+slow, soft motion.
 
-Contents: 1 Color · 2 Type · 3 Spacing · 4 Sizes · 5 Radius & depth · 6 Layout ·
-7 Components · 8 Motion · 9 Timing · 10 States · 11 Voice · 12 Migration
+Contents: 1 Color · 2 Type · 3 Spacing & sizes · 4 Radius & depth · 5 Layout ·
+6 Lists & tables · 7 Chips · 8 Components · 9 Motion · 10 States · 11 Voice ·
+12 DriveGuru mapping · 13 Migration
 
 ---
 
 ## 1. Color
 
-Use tokens only. Never use raw hex, and never use Tailwind palette colors for meaning (the exceptions are listed below).
+**DriveGuru keeps its own palette.** Do not copy Scout's colours. The tokens in
+`src/app/globals.css` (as committed) are final: warm off-white ground, white surfaces,
+warm greys, green primary. Light is the home theme. Take only Scout's *structure*
+(layout, sizes, type, lists, motion); wherever Scout uses a colour, use the DriveGuru
+token in the same role.
 
 | Role | Class | Light | Dark |
 |---|---|---|---|
 | Page ground | `bg-background` | `#f4f4f1` | `#121211` |
-| Surfaces (cards, rows, panels) | `bg-surface` / `bg-card` | `#ffffff` | `#1b1b1a` |
-| Floating (menus, dialogs, toasts) | `bg-popover` | `#ffffff` | `#1b1b1a` |
+| Sidebar rail (Scout's `bg-rail`) | `bg-secondary` | `#efeee9` | `#242422` |
+| Surfaces (cards, panels, tool buttons) | `bg-surface` / `bg-card` / `bg-popover` | `#ffffff` | `#1b1b1a` |
+| Controls, hover, selected | `bg-secondary` / `bg-muted` | `#efeee9` | `#242422` |
+| Menu item focus | `bg-accent` | `#f2f1ec` | `#242422` |
 | Hairline | `border-line` (= `border`) | `#e3e2dc` | `#2a2a28` |
-| Inside-panel divider | `border-muted` | `#efeee9` | `#242422` |
 | Input border | `border-input` | `#d3d2ca` | `#3a3a37` |
 | Text | `text-foreground` | `#151515` | `#f1f1ec` |
 | Secondary text | `text-ink-2` | `#4a4a46` | `#c4c4bd` |
-| Tertiary text | `text-muted-foreground` | `#6b6b66` | `#9a9a93` |
-| Hover fill | `bg-muted/50` | | |
-| Selected fill | `bg-muted` | `#efeee9` | `#242422` |
-| Menu item focus | `bg-accent` | `#f2f1ec` | `#242422` |
-| Brand / good / primary action | `text-primary`, `bg-primary`, `bg-accent-tint` | `#17603f` / `#e3f0e8` | `#3fa574` / `#173326` |
+| Tertiary text, headers, counts | `text-muted-foreground` | `#6b6b66` | `#9a9a93` |
+| Primary action, good, "new" dot | `bg-primary`, `text-primary`, `bg-accent-tint` | `#17603f` / `#e3f0e8` | `#3fa574` / `#173326` |
 | Warning | `text-warn`, `bg-warn-tint` | `#7a4f00` / `#fbf0d9` | `#e0b04f` / `#33280f` |
-| Bad | `text-bad`, `bg-bad-tint`, `destructive` | `#9a2f27` / `#fbe6e3` | `#ef8a80` / `#3a1c19` |
-| Focus ring | `ring-ring/50` | primary at 50% | |
-| Dialog backdrop | `bg-black/80` + `backdrop-blur-xs` | | |
+| Bad / destructive | `text-bad`, `bg-bad-tint` | `#9a2f27` / `#fbe6e3` | `#ef8a80` / `#3a1c19` |
+| Focus ring | `ring-ring` | `#17603f` | `#3fa574` |
+| Overlay backdrop | `bg-black/25` + `backdrop-blur-[3px]` | | |
 
-Rules
-- **Green only means good or the primary action.**
-- Status = **tint fill + same-hue ink** (`bg-warn-tint text-warn`). Solid fills only for the single primary action and the `strong` pill.
-- Inverted UI (active filter tab, tooltip, done step) is `bg-foreground text-background`.
-- Allowed palette exceptions, all from Scout: `sky` for info (`bg-sky-100 text-sky-800`, dark `bg-sky-950 text-sky-300`), `amber-600` for the 7px "needs you" dot, and the `emerald` tones in `StatusPill`.
-- Links in green text: `text-primary dark:text-emerald-400 underline-offset-4 hover:underline`.
+Where Scout uses foreground opacities in the shell, keep them (they follow our
+foreground): `/45` group labels and counts, `/55` idle icons, `/85` idle nav text;
+fills `foreground/[0.05]` hover, `/[0.09]` active nav item.
 
----
+Scout's raised-control shadow is structure, not colour, so keep it in light form:
+`shadow-raised` = `inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 3px rgb(0 0 0 / 0.08)`.
+Nothing else is added to the palette.
+
+Form controls: Scout's custom checkbox (14px, 4px radius, `border-line`, foreground
+tick) and grey radios; copy the base styles, they use our tokens.
 
 ## 2. Type
 
-Geist Sans for everything, and Geist Mono only for IDs, logs and code. `antialiased` on `<html>`.
+- **Font:** Inter (`next/font/google`, `--font-inter`) for everything, headings
+  included; Geist Mono for code. Replace DriveGuru's Geist Sans with Inter.
+- **Body is 13px** (`body { @apply text-[13px] }`).
 
-| Use | Classes |
+| Use | Size / weight |
 |---|---|
-| Hero title (start screens) | `text-[34px] leading-[1.15] font-semibold tracking-tight` |
-| Page title | `text-2xl font-medium tracking-tight` |
-| Big number (score, stat) | `text-[40px] leading-none font-semibold tracking-tight tabular-nums` (smaller stats `text-[28px]`/`text-[22px]`) |
-| Panel / dialog title | `text-lg leading-[1.3] font-semibold` (dialog: `text-base leading-none font-medium`) |
-| Card / section title | `text-base font-medium` |
-| Lead paragraph | `text-base text-ink-2 max-w-[600px]` |
-| Body, row title, button, input | `text-sm` (row title `font-medium truncate`) |
-| Row meta, hints, pager | `text-[13px] text-ink-2` (or `text-muted-foreground`), parts joined with ` · ` |
-| Pills, counts, captions | `text-xs` (pill `font-medium`) |
-| Micro labels (step names, tiny tags) | `text-[11px]` |
+| Logo wordmark | 16px semibold, `tracking-[-0.03em]` |
+| Page bar title | 15px medium, `tracking-tight` |
+| Page header title (settings-style pages) | 20px medium, `tracking-tight` |
+| Dialog / sheet title | 14px medium |
+| Nav item, body, buttons, card titles | 13px (medium for buttons/titles) |
+| Tool buttons, menu items, toasts, filter labels | 12px |
+| **Tables**: header and cells | **11px light**; headers `font-normal text-muted-foreground` |
+| Field labels, pager, table foot, secondary lines | 11px `text-muted-foreground` |
+| Chips | 10px medium |
 
-Frequency in Scout: `text-xs` ≈ `text-[13px]` ≈ `text-sm`, then a long way after them `text-base`. The UI is **small**. Default to `text-sm` and step down.
+Numbers: `tabular-nums` always; counts beside titles also `tracking-tighter`.
+Sentence case everywhere, including group labels and table headers (not uppercase).
 
-Rules
-- Weights: `font-normal`, `font-medium` (the most common), `font-semibold`. Never bold.
-- `tabular-nums` on every number that can change.
-- Body line-height default; `leading-relaxed` only for long help text; `text-balance` on centered empty states.
-- No uppercase eyebrows. Sentence case everywhere.
+## 3. Spacing & sizes
 
----
-
-## 3. Spacing
-
-Tailwind 4px scale. Scout uses a small set of values. Use only these:
-
-**Gaps (by frequency):** `gap-2` (8) › `gap-1.5` (6) › `gap-2.5` (10) › `gap-3` (12) › `gap-4` (16) › `gap-1` (4) › `gap-6` (24) › `gap-5` (20) › `gap-3.5` (14) › `gap-8` (32).
-
-| Relationship | Gap |
-|---|---|
-| Icon ↔ label in a control | `gap-1.5` (button) / `gap-2` (tab, pill) / `gap-2.5` (menu item) |
-| Title ↔ meta line, label ↔ input | `gap-1.5`–`gap-2` (Field: `gap-2`) |
-| Items inside a row | `gap-x-3.5 gap-y-2` |
-| Controls in a toolbar / chips in a row | `gap-1.5` (tabs) · `gap-2` (buttons) · `gap-2.5` (toolbar groups) |
-| Fields in a form | `gap-5` (FieldGroup) |
-| Cards / blocks in a section | `gap-3`–`gap-4` |
-| List ↔ side panel | `gap-4` |
-| Sections on a page | `gap-4 md:gap-6` (work pages) · `gap-8` (start/run screens) · `gap-[22px]` (Sources) |
-| Dialog content | `gap-6`; footer buttons `gap-2` |
-| Top bar groups | `gap-x-4 sm:gap-x-7` |
-
-**Padding**
-
-| Element | Padding |
-|---|---|
-| Work page (`PageShell`) | `p-4 md:p-6` |
-| Start / reading page | `px-5 pt-10 sm:pt-14 pb-16` (loading: `pt-16 pb-16`) |
-| Top bar | `px-5 py-1.5` |
-| Card | `--card-spacing` 24px (`size="sm"` → 16px), applied as `py-` on card and `px-` on its parts |
-| Inline block card (start screen) | `px-5 py-[18px]` |
-| List row | `px-4 py-3 sm:px-[18px]` |
-| Panel section | `p-[18px]`; key-number strip `px-[18px] py-4` |
-| Pager | `px-4 py-2.5 sm:px-[18px]` |
-| In-list empty message | `px-[18px] py-10` |
-| Empty state (page) | `p-12` |
-| Dialog | `p-6` |
-| Menu / select popup | `p-1`; item `px-3 py-2` (with check `pr-8`); group label `px-3 py-2.5`; inset `pl-9.5` |
-| Toast | `p-4` |
-| Tooltip | `px-3 py-1.5` |
-| Button | `px-3` (sm `px-3`, lg `px-4`, xs `px-2.5`); with icon the icon side drops by 2px |
-| Input | `px-3 py-1` · Textarea `px-3 py-3` |
-| Filter tab | `px-3` · Nav item `px-2.5 py-2 sm:px-3` · Step chip `px-3` |
-| Pill | `px-2 py-0.5` (outlined row pill `px-[9px] py-[3px]`) |
-| Table cell | `p-3`; header `h-12 px-3` |
-
-**The 18px rule:** anything that lives inside a list or panel insets by `18px` (`sm:px-[18px]`, `p-[18px]`, `py-[18px]`). That shared inset is why Scout's lists and panels line up.
-
-**Margins:** avoid them. Use `gap` on the parent. The only margins Scout uses are `mt-0.5`/`mt-1` (nudging a meta line), `mb-2` (an icon above a title) and `m-0` (resetting `ol`/`ul`/`p`).
-
----
-
-## 4. Sizes
+The vertical rhythm is the **36px row** (`h-9`). The page bar and the sidebar logo
+block are both **56px** (`h-14`) so their hairlines meet.
 
 | Element | Size |
 |---|---|
-| Top bar | `min-h-14` (56) |
-| Control height: button, input, select, filter tab | `h-9` (36). sm `h-8`, lg `h-10`, xs `h-6` |
-| Step chip | `h-8` |
-| Badge | `h-5` |
-| List row | `py-3` + 44px leading visual ≈ **68px** |
-| Leading visual (ring, avatar) | `size-11` (44) with a `size-9` (36) core |
-| Step number circle | `size-7` |
-| Pager arrow | `size-[34px]` |
-| Empty-state icon tile | `size-10 rounded-lg bg-muted`, icon `size-6` |
-| Alert-dialog media | `size-16 rounded-full bg-muted`, icon `size-8` |
-| Small icon buttons | `size-8` / `size-9` |
-| Status dot | `size-[7px]` · tiny dots `size-2` |
-| Icons | `size-4` default · `size-3.5` in dense meta · `size-3` in xs / badge |
-| Textarea min | `min-h-16`, `field-sizing-content` (grows) |
-| Menu min width | `min-w-48` (dropdown) · `min-w-36` (select, sub-menu) |
-| Toast width | `max-w-sm` |
-| Tooltip width | `max-w-xs` |
-| Dialog width | `sm:max-w-md` (alert sm: `max-w-xs`) |
-| Empty state min height | `min-h-64` (lists) / `min-h-80` |
+| Sidebar expanded / collapsed | `232px` / `50px` |
+| Nav item | `h-[30px]`, `px-2`, `gap-2.5`, 1px between items, icon `size-3.5` |
+| Page bar | `h-14`, `px-5` |
+| Toolbar under the bar | `px-5 py-2.5` (`px-3.5` inside lists), `gap-2` |
+| Table header and row | `h-9`, cells `px-3`; checkbox column `w-9 pl-3.5` |
+| Table foot / pager | `h-9` / `px-3.5 py-2` |
+| Buttons | `h-8` default, `h-7` sm, `h-6` xs, `h-10` lg; icon `size-8` |
+| Tool button | `h-8 px-2.5 text-[12px]`, icon `size-3.5` |
+| Input | `h-8 px-2.5` |
+| Chip / badge | `h-5 px-1.5` |
+| Avatar | `30px`, `rounded-lg`; status dot 10px |
+| Dashboard card header | `h-14`; icon tile `size-8` |
+| Sheet width | `sm:w-[420px]` |
+| Padded pages (`PageShell`) | `p-4 gap-4`, `md:p-6 md:gap-6` |
 
-**Page widths**
+## 4. Radius & depth
 
-| Screen type | Width |
-|---|---|
-| App frame (top bar + main) | `max-w-[1200px]` centered |
-| List + panel work screens (Students, Instructors, Vehicles, Schedule) | `max-w-[1280px]` |
-| Start / home / single flow | `max-w-[720px]` |
-| Wide step content | `max-w-[860px]`–`max-w-[960px]` |
-| Lead paragraph | `max-w-[600px]` |
-| Side panel | `max-w-[440px] flex-[1_1_360px]` (narrow variant `max-w-[420px] flex-[1_1_340px]`) |
-| Inline form beside a list | `max-w-[520px] flex-[1_1_420px]` |
-| Side column (inbox) | `max-w-[360px] flex-[1_1_300px]` |
-| List column | `min-w-0 flex-[999_1_540px]` |
+`--radius: 0.5rem`. `rounded-md` nav items, buttons, chips; `rounded-lg` inputs, tool
+buttons, avatar, icon tiles; `rounded-xl` skeletons, filter menus; `rounded-2xl`
+dashboard cards, dropdown menus, tooltips.
 
-Use `min-w-0` on every flex child that holds text (Scout has 63 of them), or `truncate` will fail.
+Depth rules: the page is flat; content sits in `rounded-2xl border-line bg-surface` cards. Only
+controls get `shadow-raised`. Floating things (menus, sheets) get a big soft shadow
+(`shadow-2xl ring-1 ring-foreground/10`; sheet `shadow-[0_24px_60px_-20px_rgb(0_0_0/0.8)]`).
+The main column casts a faint shadow onto the rail (light: lower to `/0.12`):
+`md:shadow-[-8px_0_20px_-16px_rgb(0_0_0/0.45)]`.
 
----
+## 5. Layout
 
-## 5. Radius & depth
-
-`--radius: 0.625rem` (10px). Scale: `sm` 6 · `md` 8 · `lg` 10 · `xl` 14 · `2xl` 18 · `3xl` 22 · `4xl` 26.
-
-| Thing | Radius |
-|---|---|
-| Buttons, inputs, selects, badges, dialogs | `rounded-4xl` (pill / very round) |
-| Pills, filter tabs, chips, dots, avatars | `rounded-full` |
-| Cards, list containers, panels, menus, toasts, tooltips | `rounded-2xl` |
-| Menu items, skeleton, textarea | `rounded-xl` |
-| Nav items, pager arrows, empty icon tile | `rounded-lg` |
-
-Depth
-- **Resting surfaces are flat:** `border border-line bg-surface` (Card uses `ring-1 ring-foreground/10`). No shadow.
-- **Floating layers only:** menus and selects `shadow-2xl ring-1 ring-foreground/5` (`dark:ring-foreground/10`), toasts `shadow-lg border`, dialogs `ring-1 ring-foreground/5` over an 80% black, blurred backdrop.
-- Never lift on hover.
-
----
-
-## 6. Layout
-
-### App shell: top bar, not sidebar
 ```
-┌───────────────────────────────────────────────────────────────┐
-│ ◆ DriveGuru   Dashboard  Students  Instructors  Vehicles …  ⚙ │  min-h-14 · border-b border-line · bg-background
-└───────────────────────────────────────────────────────────────┘
-        main: mx-auto w-full max-w-[1200px] min-w-0 flex-1, on bg-background
+┌─rail 232px──────┬─PageBar h-14 ─ title · count ────── search · actions ─┐
+│ Logo•      [▣] │─Toolbar ─ filters/tabs ───────────────── tool buttons ─│
+├─────────────────┤ ☐ Header   Header      Header           (11px, h-9)  │
+│ Nav (no label)  │ ☐ row …                                    ⋯         │
+├─────────────────┤ ☐ row …                                    ⋯         │
+│ Group label     │                                                       │
+│  item      12   │─TableFoot: cell │ cell │ cell ─────────────────────────│
+├─────────────────┤─Pager: "1–50 of 230" ───────────────────── ‹ › ─────│
+│      (flex)     │                                                       │
+├─────────────────┤                                                       │
+│ Settings        │                                                       │
+├─────────────────┤                                                       │
+│ (AV) Name    ⇥ │                                                       │
+└─────────────────┴───────────────────────────────────────────────────────┘
 ```
-- Root: `flex min-h-svh flex-col bg-background`.
-- Logo link: `flex items-center gap-2`, wordmark `text-base font-semibold tracking-tight`.
-- Nav: `flex gap-1`. Item `rounded-lg border px-2.5 py-2 text-sm sm:px-3`. Active: `border-line bg-surface font-medium text-foreground`. Idle: `border-transparent text-ink-2 hover:text-foreground`.
-- Gear menu (dropdown) holds sign-out, theme, and "Courses & settings".
-- The page title is rendered by the page (`PageHeader`). There is no second header bar.
-- Mobile `/student` and `/instructor` keep bottom tabs but follow every rule here.
 
-### Page anatomy (work screen)
+**Shell** (`(app)/layout.tsx`): `flex min-h-svh flex-col bg-background md:flex-row`;
+sidebar then `<main className="w-full min-w-0 flex-1 md:relative md:z-30 …shadow">`.
+Pages take full width: no centred reading column.
+
+**Sidebar** (`app-sidebar.tsx`), a flat bordered column on `bg-secondary` with `border-r`:
+- Logo block `h-14 border-b pl-[18px]`: wordmark + a 5px `bg-primary` dot. The
+  collapse button (`size-7`, panel icon) sits at its right.
+- Nav groups split by full-width hairlines, `px-2.5`; padding tuned so each group's
+  bottom hairline lands on the table's 36px row lines. Group label: 12px
+  `text-foreground/45`, sentence case.
+- Nav item: idle `text-foreground/85`, icon `/55`; hover `bg-foreground/[0.05]`;
+  active `bg-foreground/[0.09] text-foreground`, icon `/85`. A count sits at the right,
+  12px `/45` tabular. A live dot replaces the count while something is running.
+- Foot: Settings links, then the account card (avatar with initials on
+  `bg-foreground`, name 13px medium, a 11px status line, sign-out icon button).
+- Collapse: width animates `duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]`; labels
+  fade (`opacity`, 200ms), icons stay put. Choice kept in a cookie and read on the
+  server so the first paint is right.
+- Below `md`: a sticky horizontal scrolling strip with `border-b`.
+
+**PageBar** (`page-shell.tsx`): sticky `top-0 z-20 h-14 border-b bg-background px-5`;
+title 15px medium, then a grey count (`"10"`, `"3 of 10"`); right side: global search,
+then the page's one main button. Pages with a toolbar pass `search={false}` and put
+search in the toolbar.
+
+**Toolbar**: full-width row under the bar, `border-b px-5 py-2.5`, tabs/filters left,
+tool buttons right.
+
+**TableFoot**: a spreadsheet-style summary strip, `h-9`, cells split by `border-r`,
+11px muted.
+
+**PageShell / PageHeader** are only for padded pages (settings, forms, dashboards).
+
+## 6. Pages are workspaces, not lists
+
+**A DriveGuru page is never just a list.** Each section (Students, Instructors,
+Vehicles, Schedule) is its own dashboard and the place to enter things for it:
+
+- **Top:** the section's key numbers as stat cards (`DashCard` / stat tiles), and what
+  needs attention now (due follow-ups, expiring licences, vehicles due service).
+- **Middle:** the section's working areas as cards side by side — e.g. Students:
+  enquiries to follow up, tests coming up, dues; Vehicles: fleet status, due soon, fines.
+- **Entry:** adding and editing happen right on the page (an Add menu in the page bar,
+  inline forms or a sheet), not on a separate bare form screen.
+- **The list** is one card among others on the page (a Scout table inside a
+  `rounded-2xl` card with a "View all" link), not the whole page.
+
+Keep the layout the earlier DriveGuru pages already have; apply Scout's type, sizes,
+chips and motion to it.
+
+### Tables (inside cards)
+
+Every table in DriveGuru uses Scout's table rules. Shared constants live in one file
+(`src/lib/table-ui.ts`, copied from Scout) and are never redefined per table:
+
+```ts
+TABLE      = "w-full border-collapse text-[11px] font-light"
+TH         = "h-9 px-3 text-left text-[11px] font-normal whitespace-nowrap text-muted-foreground"
+TD         = "h-9 px-3 align-middle whitespace-nowrap"
+TD_CHECK   = "w-9 pr-0 pl-3.5"
+TABLE_WRAP = "overflow-x-auto border-b border-line"
+ROW        = "group border-b border-secondary last:border-b-0 hover:bg-muted/40 data-[selected=true]:bg-muted/60"
+STICKY_LEFT / STICKY_RIGHT  // checkbox and actions columns stay put on sideways scroll, bg mixed to match hover/selected
+TOOL_BUTTON = "flex h-8 … rounded-lg border border-line bg-surface px-2.5 text-[12px] … hover:bg-secondary active:scale-[0.97]"
 ```
-PageShell (p-4 md:p-6, gap-4 md:gap-6, mx-auto max-w-[1280px])
-├─ PageHeader         title + description (gap-2) · action on the right, flex-wrap justify-between gap-4
-├─ Toolbar            filter tabs (gap-1.5) ··· search + add (gap-2), flex-wrap justify-between gap-2.5
-└─ Split              flex flex-wrap items-start gap-4
-   ├─ List            rounded-2xl border border-line bg-surface overflow-hidden, flex-[999_1_540px]
-   └─ Panel           max-w-[440px] flex-[1_1_360px]
+
+Rules:
+- **One line per cell, always.** Extra detail goes in a `title` tooltip or the next
+  column. Use `table-fixed` with a `<colgroup>` of fixed widths.
+- Column order: checkbox → main fields → a 44px (`w-11`) row-menu column (`⋯`).
+- Row separators are `border-secondary` (softer than `border-line`); the header has
+  `border-b border-line`.
+- Click a row to open its detail (a sheet or side panel); links inside the row stop
+  propagation. Selected row: `data-selected` + `aria-current`.
+- Cell patterns (`components/table/cells.tsx`): a text-sized favicon/initial
+  (`size-3.5 rounded-[3px]`); **name then one grey word** (`Asha K  Instructor`);
+  amount in full colour then detail in grey; dates as `today` / `Oct 18`;
+  a 6px `bg-primary` **new dot** at the right end of the name cell for today's rows;
+  `text-muted-foreground` "Not set yet" for empty values.
+- Columns can be dragged to reorder (order saved in a cookie). A dropped column's
+  cells slide in 12px from the side it came from, `420ms cubic-bezier(0.22,1,0.36,1)`
+  (`components/table/motion.css`). Optional for DriveGuru v1.
+- Body rows do **not** animate in (Scout removed the staggered entrance on
+  2026-12-13). Loading uses skeleton rows of the same shape instead (§10).
+- Pager under the table: `"1–50 of 230"` 11px tabular left, two chevron icon links
+  right (disabled = `opacity-40`).
+
+## 7. Chips
+
+```ts
+CHIP = "inline-flex h-5 items-center gap-1 rounded-md border border-line bg-foreground/10 px-1.5
+        text-[10px] font-medium whitespace-nowrap text-foreground/60 shadow-[0_1px_1px_rgb(0_0_0/0.12)]"
 ```
-The flex-basis trick (`999_1_540px` vs `1_1_360px`) puts the panel under the list on narrow screens without breakpoints. Use it rather than `grid-cols`.
 
-### Page anatomy (start / single-flow screen)
-`mx-auto flex w-full max-w-[720px] flex-col gap-8 px-5 pt-10 pb-16 sm:pt-14`. Hero title, lead paragraph, then `rounded-2xl` blocks with `px-5 py-[18px] gap-3.5`.
+Tones: keep Scout's recipe (a ~15% fill, the hue as text, a faint matching border) but
+build them from our tokens: green = `bg-accent-tint text-primary`, amber =
+`bg-warn-tint text-warn`, red = `bg-bad-tint text-bad`, grey = `bg-muted text-ink-2`. Inside a
+clickable parent (`group/chip`) the chip steps up ~half again on hover (`CHIP_HOVER`).
+A chip can lead with a 6px dot in the same hue.
 
-### Selection lives in the URL
-Opening an item sets `?student=<id>` with `scroll={false}`, and filters, search and page are also query params. Back and forward work and links can be shared. Full detail routes stay for editing and deep history.
+No Tailwind palette colours (emerald, sky, violet…). If a status needs a fourth hue, ask first.
 
----
+## 8. Components
 
-## 7. Components
+Copy from `Archive/Scout/apps/web/src/components/ui/` (same Base UI + cva stack as
+DriveGuru) and replace DriveGuru's versions:
 
-Copy these from Scout `components/ui` unchanged: `alert-dialog`, `dialog`, `dropdown-menu`, `select`, `tooltip`, `toast`, `skeleton`, `empty`, `textarea`, `table`. Also copy `confirm-dialog.tsx`, `toast-provider.tsx`, `theme-provider.tsx`, `page-shell.tsx`, `run/pill.tsx` and `status-pill.tsx`. DriveGuru already has `button`, `input`, `field`, `label`, `card`, `badge` and `spinner`.
+- **Button:** keep DriveGuru's colours; take Scout's shape: `h-8 rounded-md text-[13px] font-medium`,
+  `transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 ease-out`,
+  `active:scale-[0.97]`. Variants: `default` (primary + `shadow-raised`), `outline` /
+  `secondary` (`border-line bg-secondary shadow-raised`), `bar` (`bg-surface`, for the
+  page bar), `ghost`, `destructive` (`bg-destructive/10 text-destructive`), `link`.
+- **Input:** `h-8 rounded-lg border-input bg-secondary px-2.5 text-[13px]`, focus
+  `border-ring ring-2 ring-ring/40`. Sheet-form inputs: `bg-surface border-line text-[12px]`,
+  focus `border-foreground/[0.12]`. Field label: 11px muted above, `gap-1.5`.
+- **Badge:** `h-5 rounded-md px-1.5 text-[11px] font-normal`. Prefer `CHIP` for status.
+- **Dropdown menu:** `rounded-2xl bg-popover p-1 shadow-2xl ring-1 ring-foreground/10`;
+  items `h-8 rounded-lg text-[12px]`; opens with scale 90%→100% + fade, 150ms, from the
+  trigger's origin; modal menus put a `bg-black/25 backdrop-blur-[3px]` backdrop behind.
+- **Filter dropdown** (toolbar): a `TOOL_BUTTON` showing `label` muted then the value,
+  chevron right; menu `w-48 rounded-xl`, radio items.
+- **Sheet** (detail and edit panels): from the right, `sm:w-[420px] border-l bg-popover`;
+  header `px-5 py-4 border-b` (14px title, 12px description, a `size-7` bordered close
+  button); body `px-5 py-4`; footer `px-5 py-3 border-t`, buttons right-aligned.
+- **Dialog / AlertDialog:** same backdrop; confirmations go through a
+  `ConfirmDialogProvider` (never `window.confirm`).
+- **Tooltip:** inverted (`bg-foreground text-background`), `rounded-2xl px-3 py-1.5 text-xs`,
+  fade + zoom-in-95.
+- **Toast:** bottom-centre stack (`inset-x-4 bottom-5 max-w-md`), 12px title + muted
+  description, stacked peeking cards, `transform 500ms cubic-bezier(0.22,1,0.36,1)`.
+  Show one after every server action.
+- **Dashboard card** (`DashCard`): `rounded-2xl border-line bg-surface`; header
+  `mx-4 h-14 border-b` with a `size-8` icon tile (`rounded-lg border-line bg-secondary
+  shadow-raised`, icon `text-ink-2`), 13px medium title, a "View all ›" 11px link and an
+  optional delta pill (`+24%` green / `−12%` red); body `p-4`; optional legend footer.
+- **Empty:** centred, `max-w-sm`, a title and one sentence that says what to do next.
+- **Icons:** lucide at `size-3.5` in tables/tool buttons, `size-4` in buttons; nav uses
+  filled 24px paths at `size-3.5`. Close/chevron icons use `stroke-[2.25]`.
 
-### List row
-```tsx
-<ul>
-  <li className="border-b border-line">
-    <Link href={…} scroll={false} aria-current={selected ? "true" : undefined}
-      className={cn(
-        "flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 sm:px-[18px]",
-        "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
-        selected ? "bg-muted" : "bg-surface hover:bg-muted/50",
-      )}>
-      <Leading />  {/* size-11 */}
-      <span className="min-w-0 flex-[1_1_220px]">
-        <span className="block truncate font-medium">{title}</span>
-        <span className="block truncate text-[13px] text-ink-2">{a} · {b} · {c}</span>
-      </span>
-      <span className="rounded-full border border-line px-[9px] py-[3px] text-xs whitespace-nowrap">{outcome}</span>
-    </Link>
-  </li>
-</ul>
-```
-- Leading visual: a `size-11 rounded-full` ring drawn with `conic-gradient` (progress in the tone colour, rest in `--muted`) around a `size-9` core. The core is `bg-surface`, or `bg-muted` when the row is selected, and holds `text-[13px] font-semibold tabular-nums`.
-  - Student → lessons done / total. Instructor → initials on `bg-muted`. Vehicle → type icon on `bg-muted`.
-- Meta line order: most important → least. Dates: "today" within 24h, otherwise "Oct 18".
-- **One** pill per row, on the right. Its text colour is the tone (`text-primary` / `text-warn` / `text-ink-2`).
-- Use tables (Scout `table.tsx`: `h-12` header, `p-3` cells, `hover:bg-muted/50`) only for dense numbers such as invoices, payroll and reports.
+## 9. Motion
 
-### Pager
-`flex items-center justify-between gap-2.5 px-4 py-2.5 sm:px-[18px]`. Left: `1–50 of 312` in `text-[13px] tabular-nums text-muted-foreground`, `aria-live="polite"`. Right: `flex gap-1.5` with two `size-[34px] rounded-lg border border-input bg-surface` arrows (chevron `size-4`). A disabled arrow is a `span` with `opacity-40 aria-disabled`.
+Soft and slightly slow. Two curves:
 
-### Side panel
-`rounded-2xl border border-line bg-surface overflow-hidden`, divided into sections with `border-b border-muted`:
-1. **Header** `p-[18px] flex flex-col gap-2`: a pill and `text-[13px] text-muted-foreground` meta (`gap-2`), then the title `text-lg leading-[1.3] font-semibold break-words`, the subtitle `text-foreground/80`, and a link `text-[13px] text-primary`.
-2. **Key number** `px-[18px] py-4 flex items-center gap-4`: the number in `text-[40px]`, its explanation in `text-[13px] text-ink-2`.
-3. **Body sections** `p-[18px]`, then actions.
-
-When nothing is selected, show `rounded-2xl border border-line bg-surface p-[18px] text-sm text-ink-2` with one sentence.
-
-### Filter tabs
-```
-nav: flex flex-wrap gap-1.5
-tab: flex h-9 items-center gap-2 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50
-  on:  border-foreground bg-foreground text-background
-  off: border-line bg-surface text-ink-2 hover:text-foreground
-count: text-xs tabular-nums opacity-80
-needs-you dot: size-[7px] rounded-full bg-amber-600 (aria-label="needs you")
-```
-Tabs are `<Link>`s with `aria-current="page"`.
-
-### Search
-Debounced input that writes to `?q=` with `router.replace(…, { scroll: false })` inside `startTransition` (see §9). Container `relative w-full sm:min-w-56 sm:flex-1`, search icon absolutely placed on the left.
-
-### Pills (status)
-`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap`
-
-| Tone | Classes | DriveGuru use |
+| Name | Curve | Used for |
 |---|---|---|
-| good | `bg-accent-tint text-primary` | Active, Paid, Passed, Licence valid |
-| warn | `bg-warn-tint text-warn` | Follow-up today, Dues, Test this week, Expiring |
-| bad | `bg-bad-tint text-bad` | Overdue, Failed, Expired, Lost |
-| neutral | `bg-muted text-ink-2` | Completed, Not started, Draft |
-| info | `bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300` | Booked, Scheduled |
-| outline | `border border-line text-ink-2` | Source, vehicle type, category |
+| Out-expo | `cubic-bezier(0.22, 1, 0.36, 1)` | sheets (300ms), toasts (500ms), column landing (420ms) |
+| Drawer | `cubic-bezier(0.32, 0.72, 0, 1)` | sidebar collapse (300ms) |
+| In-out | `cubic-bezier(0.65, 0, 0.35, 1)` | rolling text (380ms) |
+| `ease-out` | | buttons/menus 150ms, backdrops 300ms, label fades 200ms |
 
-Use `StatusPill` (tones `ok / error / muted / pending / checking / info / strong`, on Badge `h-5 rounded-4xl`) for live or system state. `checking` pulses.
-
-### Stepper (multi-step flows: enquiry → convert → enrol)
-- Row `flex items-center`, connectors flex between steps.
-- Current step: chip `h-8 gap-2 rounded-full border border-foreground bg-surface px-3 font-medium`, with a `size-[7px]` dot (`animate-pulse bg-primary` while running, otherwise `bg-foreground`).
-- Done: `size-7 rounded-full bg-foreground text-background text-xs font-semibold`.
-- Next / upcoming: `size-7 rounded-full border-2 border-primary bg-surface text-primary text-xs font-semibold`.
-
-### Stat card
-Card `size="sm"`: label `text-[13px] text-ink-2`, value in the big-number style, hint `text-xs text-muted-foreground`, inner `gap-1.5`. A clickable stat is a whole-card link with `hover:bg-muted/50` and a focus ring.
-
-### Callout
-`rounded-2xl bg-warn-tint text-warn p-[18px] flex flex-col gap-2` (bad → `bg-bad-tint text-bad`, good → `bg-accent-tint text-primary`). Title `text-sm font-medium`, rows `text-sm` with `gap-3`.
-
-### Buttons
-`rounded-4xl text-sm font-medium`. Variants: `default` (green, `hover:bg-primary/80`), `outline` (`border-border bg-input/30`), `secondary`, `ghost` (`hover:bg-muted`), `destructive` (`bg-destructive/10 text-destructive`, a tint and not solid red), `link`. **One `default` button per view.** Everything else is outline, ghost or secondary. Order: primary last on the right; in dialog footers `flex-col-reverse sm:flex-row sm:justify-end gap-2`.
-
-### Inputs
-Input `h-9 rounded-4xl border-input bg-input/30 px-3 text-base md:text-sm`. Textarea `rounded-xl px-3 py-3 min-h-16 field-sizing-content resize-none`. Select trigger matches Input (`h-9`, `rounded-4xl`). Invalid: `aria-invalid` gives `border-destructive ring-[3px] ring-destructive/20`. Forms use `FieldGroup gap-5` › `Field gap-2` › `Label text-sm font-medium leading-none` + control + `FieldDescription text-sm text-muted-foreground` / `FieldError text-sm text-destructive`.
-
-### Menus & select popups
-`rounded-2xl bg-popover p-1 shadow-2xl ring-1 ring-foreground/5 min-w-48`. Items `rounded-xl px-3 py-2 text-sm gap-2.5 focus:bg-accent`. Destructive item `text-destructive focus:bg-destructive/10`. Separator `-mx-1 my-1 h-px bg-border/50`. Group label `px-3 py-2.5 text-xs text-muted-foreground`.
-
-### Dialogs
-Backdrop `bg-black/80 backdrop-blur-xs`. Content centered, `rounded-4xl bg-popover p-6 gap-6 ring-1 ring-foreground/5 sm:max-w-md`. Title `text-base font-medium` (alert: `text-lg`). Description `text-sm text-muted-foreground`. Confirm destructive actions through `useConfirm()` (Scout `confirm-dialog.tsx`), never `window.confirm`.
-
-### Toasts
-Bottom-right (`bottom-4 right-4`, full width with `inset-x-4` on mobile), `max-w-sm`, `rounded-2xl border bg-popover shadow-lg p-4 gap-3`. They stack with 0.75rem gap and peek, and each card behind scales down by 0.1. Swipe in any direction to dismiss. Use them for "Saved", "Sent" and errors after server actions.
-
-### Tooltip
-`rounded-2xl bg-foreground text-background px-3 py-1.5 text-xs max-w-xs` with a `size-2.5` rotated arrow. Use it for icon-only buttons and truncated text only.
-
-### Empty states
-- Whole page / no data yet: Scout `Empty` with `min-h-64 border`: a `size-10` icon tile, a `text-lg font-medium tracking-tight` title, one `text-sm/relaxed text-muted-foreground` line, and one primary button.
-- Inside a list (filters matched nothing): `px-[18px] py-10 text-center text-ink-2` with one sentence saying how to fix it.
-
-### Loading
-Every section gets a `loading.tsx` drawing **the final layout** with `Skeleton` (`animate-pulse rounded-xl bg-muted`): title `h-9 w-72`, lead `h-4 max-w-xl`, cards `rounded-2xl h-44`/`h-32`, rows `h-[68px]`. `Spinner` goes only inside a pending button.
-
----
-
-## 8. Motion
-
-Scout's motion is **fast, small and directional**. Things appear from where they were triggered, and nothing bounces. Two speeds and one curve.
-
-### Tokens
-| Name | Value | Used for |
-|---|---|---|
-| fast | **100ms** (`duration-100`) | every popup, menu, select, tooltip, dialog and backdrop, in and out |
-| toast | **250ms** opacity, **500ms** transform, **150ms** height | toasts |
-| ease-out | **`cubic-bezier(0.22, 1, 0.36, 1)`** (ease-out-quint) | toasts and any custom transform |
-| colour transitions | Tailwind default `transition-colors` (150ms) | inputs, rows, tabs, nav, table rows |
-
-Add the curve to `globals.css` `@theme` so it can be reused:
-```css
---ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
-```
-and use them as `ease-(--ease-out-quint)`.
-
-### Recipes
-| Element | Enter | Exit |
-|---|---|---|
-| Dropdown, select, sub-menu | `data-open:animate-in fade-in-0 zoom-in-95` + slide 2 (0.5rem) **from the trigger side**: `data-[side=bottom]:slide-in-from-top-2`, `top→from-bottom-2`, `left→from-right-2`, `right→from-left-2`; `origin-(--transform-origin)`; `duration-100` | `data-closed:animate-out fade-out-0 zoom-out-95` |
-| Select aligned over trigger | `data-[align-trigger=true]:animate-none` (no motion when the list opens over the field) | n/a |
-| Tooltip | same as menu, also on `data-[state=delayed-open]` | same |
-| Dialog / alert dialog | content `fade-in-0 zoom-in-95 duration-100`, centered; backdrop `fade-in-0 duration-100` | `fade-out-0 zoom-out-95` |
-| Toast | from `translateY(150%)` (bottom); stack transform `500ms ease-out-quint`, opacity `500ms`, height `150ms`; content opacity `250ms ease-out-quint` (hidden when behind, shown when expanded) | back to `translateY(150%)`, or ±150% in the swipe direction |
-| Button press | `active:translate-y-px` (not on menu triggers: `not-aria-[haspopup]`) | |
-| Row / tab / nav hover | colour only: `hover:bg-muted/50`, `hover:text-foreground` | |
-| Selected row | instant `bg-muted`, no transition | |
-| Focus | `focus-visible:ring-[3px] ring-ring/50` (+ `border-ring` on inputs, `ring-inset` in lists) | |
-| Live state | `animate-pulse` on a 7px dot or a `checking` pill | |
-| Loading | `animate-pulse` skeletons; `animate-spin` spinner in buttons | |
-
-### Rules
-- Nothing longer than **250ms** for UI chrome (toast stacking at 500ms is the one exception).
-- Only animate `opacity` and `transform` (and toast `height`). Never animate width, top or margins.
-- No spring or bounce, no hover lift or scale, no page-transition or route animations, no staggered list entrances.
-- Lists update in place: filtering and paging swap rows instantly while `startTransition` keeps the old rows visible.
-- `prefers-reduced-motion`: tw-animate-css respects it. Any custom keyframe must add `motion-reduce:animate-none`.
-
----
-
-## 9. Timing (behaviour)
-
-| What | Value |
-|---|---|
-| Search debounce before updating the URL | **300ms** |
-| Toast auto-dismiss | **4000ms** (success / info) · **8000ms** (error / warning) |
-| Transient inline hint (e.g. "already added") | **600ms** |
-| Live polling (status, logs) | **2000ms** |
-| Auto-follow dwell (keep showing a finished step before moving on) | **3000ms** |
-| Long-running lookup timeout | 3 min |
-
----
+Effects to copy from Scout's `globals.css`:
+- **Press:** every button and tool button `active:scale-[0.97]` (not on menu triggers).
+- **Shimmer** (`.shimmer`): a soft highlight sweeps across text, 1.8s linear, for "working…"
+  labels (e.g. "Checking availability…"). Pair with the 14px `ProgressRing`.
+- **Roll text** (`RollText` + `roll-in-anim` / `roll-out-anim`): when a value changes,
+  only the changed word rolls up like a mechanical counter (`Lesson 3` → `Lesson 4`).
+  Use for counts and statuses that update in place.
+- **Slow loaders:** `spin-slow` (3.5s) for working rings, `pulse-slow` (4s breathe to
+  45%) for skeletons. Nothing spins fast.
+- **Typing reveal** (optional): a cell types out found text at 25ms/char with a 2px caret.
+- **Reduced motion:** the global `prefers-reduced-motion` block finishes every animation
+  and transition at once. Keep it.
 
 ## 10. States
 
-| State | Treatment |
-|---|---|
-| Hover | `bg-muted/50` (rows) · `text-foreground` (tabs, nav) · `bg-primary/80` (primary button) |
-| Selected / current | `bg-muted` + `aria-current` |
-| Active filter | inverted `bg-foreground text-background` |
-| Focus | 3px ring at 50% of `--ring` |
-| Disabled | `opacity-50 pointer-events-none` (pager arrows: `opacity-40`) |
-| Invalid | `border-destructive ring-[3px] ring-destructive/20` + `FieldError` |
-| Pending | spinner in the button + button disabled; list keeps old data under `startTransition` |
-| Needs attention | 7px `bg-amber-600` dot |
-| Empty | see Empty states (§7) |
-
----
+- **Loading:** every route has `loading.tsx` with a skeleton of the *same* page: the
+  page bar, toolbar and table rows at real column widths (`page-skeletons.tsx`). Text
+  bars are `h-2.5` with widths varying by row (78%, 64%, 50%), chips `h-5 w-16`,
+  avatars stacked. Skeleton = `pulse-slow rounded-xl bg-muted`. The shell paints
+  first; sidebar badges stream in after (grey bars for the user, never a guess).
+- **Hover:** rows `bg-muted/40`; nav `foreground/[0.05]`; tool buttons `bg-secondary`.
+- **Selected:** rows `bg-muted/60`; nav `foreground/[0.09]`.
+- **Focus:** `ring-2 ring-ring/50` (our green). Never the browser blue.
+- **Disabled:** `opacity-50 pointer-events-none`.
+- **Live:** a small glowing dot (`LiveDot`) beside the nav item while work runs.
 
 ## 11. Voice
 
-Short and plain, in sentence case, and always says what to do next ("Nothing matches. Clear the search or pick another filter."). Counts sit beside labels, not inside sentences. `–` means an unknown number, `—` an empty cell. Use "today" for the last 24h, otherwise "Oct 18". Use ₹ via `formatInr`.
+Short, plain, sentence case; say what to do next ("Nothing matches. Clear the search
+or pick another filter."). Counts sit beside titles, not inside sentences. Dates:
+`today`, otherwise `Oct 18`. Empty cells: "Not set yet" in muted text; `—` for none.
+Money in ₹ via `formatInr`.
 
----
+## 12. DriveGuru mapping
 
-## 12. Migration checklist
+| DriveGuru | Scout pattern |
+|---|---|
+| `AdminShell` / `admin-nav.tsx` | `AppSidebar` (rail, groups, counts, collapse cookie) + `PageBar` |
+| Admin nav | Overview, Schedule, Students, Instructors, Vehicles only; foot: Settings (courses) |
+| Nav counts | new enquiries, lessons today, unpaid invoices |
+| Students / Instructors / Vehicles / Schedule | a workspace page (§6): stat cards, attention cards, entry actions, and the table as one card |
+| Student / instructor / vehicle profile | sheet for quick view; full page uses `PageShell` + `DashCard`s |
+| Forms (new student, book lesson, leave, invoice) | sheet with 11px labels and `h-8` inputs; footer buttons |
+| Status (enquiry, lesson, invoice, licence) | `CHIP` with token tones: done/paid/booked=green, due/pending=amber, overdue/cancelled=red, new/draft=grey |
+| Schedule timeline | 36px row grid, hairlines `border-line`, lesson blocks as tinted chips |
+| `/admin` overview | `DashCard` grid with delta pills |
+| `/student`, `/instructor` (mobile) | same tokens, 13px body, 36px rows, chips; the bottom tab bar on `bg-secondary` with `border-t border-line` |
+| Login, `/share/[token]` | centred `max-w-sm` card on `bg-background`, Inter, primary button |
 
-1. Copy the Scout primitives and providers listed in §7; wire `ToastProvider`, `ConfirmDialogProvider`, `TooltipProvider` and `ThemeProvider` in `layout.tsx`. Add `--ease-out-quint` to `@theme`.
-2. Replace `AdminShell` (sidebar + header bar) with `TopBar` + gear menu + `max-w-[1200px]` main.
-3. Wrap pages in `PageShell` + `PageHeader`, with the widths from §4.
-4. Replace `FilterChips` with filter tabs (counts and the needs-you dot).
-5. Convert the Students, Enquiries, Instructors and Vehicles tables to list rows + side panel + pager, with selection in the URL.
-6. Replace `Badge` status usage with `Pill` tones (§7).
-7. Swap the amber callouts and stat cards to the token versions.
-8. Add `loading.tsx` skeletons per admin section.
-9. Debounce search at 300ms; show a toast after every server action.
-10. Apply the same tokens, rows, pills and motion to the mobile `/student` and `/instructor` screens.
+## 13. Migration
+
+1. `globals.css`: **keep every colour token.** Add only `--shadow-raised`, the
+   checkbox/radio base styles, `body` 13px and the motion utilities. Add
+   `components/table/motion.css`.
+2. `layout.tsx`: Inter + Geist Mono (stay light), `TooltipProvider`,
+   `ToastProvider`, `ConfirmDialogProvider`.
+3. Copy `components/ui/*`, `lib/table-ui.ts`, `components/table/{cells,pager}.tsx`,
+   `roll-text.tsx`, `page-shell.tsx`, `dashboard/cards.tsx`.
+4. Rebuild the admin shell as the Scout sidebar + `PageBar`.
+5. Keep each section's dashboard layout; restyle its cards and tables (§6).
+6. Replace status badges with chips.
+7. Add `loading.tsx` skeletons per section.
+8. Apply the tokens, rows and chips to the mobile student/instructor screens.
