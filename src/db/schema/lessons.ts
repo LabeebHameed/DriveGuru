@@ -51,3 +51,13 @@ export const practiceTests = pgTable("practice_tests", {
   total: integer("total").notNull(),
   takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A practice test the school has scheduled for a learner (taken on their phone). */
+export const practiceTestBookings = pgTable("practice_test_bookings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studentId: uuid("student_id").notNull().references(() => users.id),
+  scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+  /** Set when the learner submits a result (POST /api/practice-tests). */
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

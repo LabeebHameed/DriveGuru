@@ -9,7 +9,10 @@ import { SESSION_COOKIE, verifySession } from "@/server/auth/token";
  */
 export async function proxy(request: NextRequest) {
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value, env.sessionSecret);
-  if (!session) return NextResponse.redirect(new URL("/login", request.url));
+  const isApi = request.nextUrl.pathname.startsWith("/api/");
+  if (!session) {
+    return isApi ? NextResponse.json({ error: "Not signed in" }, { status: 401 }) : NextResponse.redirect(new URL("/login", request.url));
+  }
   if (!canAccess(session.role, request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL(homeForRole(session.role), request.url));
   }
