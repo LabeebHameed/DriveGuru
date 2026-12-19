@@ -1,3 +1,4 @@
+import { Reschedule } from "../reschedule";
 import Link from "next/link";
 import { MapPin, ArrowUpRight } from "lucide-react";
 import { getStudentDashboard } from "@/features/student/queries";
@@ -16,8 +17,9 @@ export default async function Home() {
   const data = await getStudentDashboard(sub);
   if (!data) return <p>No active course.</p>;
   const { progress, next } = data;
-  const demo = !data.pickup && next ? await getDemoPickup(data.vehicleType) : null;
+  const demo = !data.schoolSchedule && !data.pickup && next ? await getDemoPickup(data.vehicleType) : null;
   const pickup = data.pickup ?? demo;
+  const vehicle = pickup ?? next?.vehicle;
   return <>
     <Link href="/student/progress" className="relative grid gap-2 rounded-3xl bg-primary p-6 text-primary-foreground">
       <ArrowUpRight className="absolute top-5 right-5" />
@@ -32,16 +34,19 @@ export default async function Home() {
         {next && demo && <span className="rounded-full bg-warn-tint px-3 py-1 text-xs font-medium text-warn">Demo pickup</span>}
       </div>
       {!next ? <p>Nothing scheduled.</p> : <>
-        <p className="mb-4 text-sm">{lessonTime(next.startsAt)} IST · {next.durationMinutes} min</p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p>{lessonTime(next.startsAt)} IST · {next.durationMinutes} min</p>
+          {!data.pickup && <Reschedule lesson={next} />}
+        </div>
         <div className="grid gap-5 sm:grid-cols-[3fr_2fr]">
           {pickup ? <RouteMap {...pickup} /> :
             <div className="grid min-h-36 place-content-center justify-items-center gap-2 rounded-xl bg-accent-tint p-4 text-center text-sm text-primary">
               <MapPin /> Waiting for your instructor to share the pickup route.
             </div>}
           <div className="flex flex-col justify-center gap-3">
-            {pickup && data.vehicleType === "car" && <CarModel />}
+            {vehicle && data.vehicleType === "car" && <CarModel />}
             <dl className="grid divide-y">
-            {[["Vehicle number", pickup?.registration], ["Model", pickup?.model], ["Instructor", next.instructor]].map(([key,value]) =>
+            {[["Vehicle number", vehicle?.registration], ["Model", vehicle?.model], ["Instructor", next.instructor]].map(([key,value]) =>
               <div key={key} className="py-2"><dt className="text-xs text-muted-foreground">{key}</dt>
                 <dd className="font-medium">{value ?? "Pending"}</dd></div>)}
             </dl>
@@ -52,7 +57,9 @@ export default async function Home() {
     {demo && <StickerSamples pickup={demo} />}
     {data.upNext.length > 0 && <section><h2 className="font-semibold">Coming up</h2>
       <ul className="divide-y">{data.upNext.map(row =>
-        <li key={row.id} className="flex justify-between py-3 text-sm">{lessonTime(row.startsAt)} <span>{row.instructor}</span></li>)}</ul>
+        <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+          <div>{lessonTime(row.startsAt)} IST<div className="text-muted-foreground">{row.instructor} · {row.durationMinutes} min</div></div>
+          <Reschedule lesson={row} /></li>)}</ul>
     </section>}
   </>;
 }

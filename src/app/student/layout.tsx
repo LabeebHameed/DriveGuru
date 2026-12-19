@@ -5,6 +5,7 @@ import { Logo } from "@/components/logo";
 import { MobileTabs } from "@/components/shell/mobile-tabs";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { InstallApp } from "./install-app";
+import { lessons } from "@/db/schema";
 import { Arrival } from "./arrival";
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
@@ -27,7 +28,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         </div>
       </header>
       <main className="mx-auto max-w-3xl p-4">
-        <Arrival />
+        <Arrival allowDemo={!("vehicleId" in lessons)} />
         <div className="grid gap-5 pb-6">{children}</div>
       </main>
       <MobileTabs tabs={[

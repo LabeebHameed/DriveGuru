@@ -19,7 +19,7 @@ function Countdown({ expires }: { expires: number }) {
   return <span className="font-medium tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>;
 }
 
-export function Arrival() {
+export function Arrival({ allowDemo }: { allowDemo: boolean }) {
   const [status, setStatus] = useState<Status>(null);
   const [hiddenId, setHiddenId] = useState("");
   const [mismatch, setMismatch] = useState("");
@@ -103,7 +103,7 @@ export function Arrival() {
 
   const started = status?.phase === "started";
   const declined = status?.phase === "declined";
-  const showDemo = process.env.NODE_ENV === "development" && (status?.demo || (!status && home));
+  const showDemo = allowDemo && process.env.NODE_ENV === "development" && (status?.demo || (!status && home));
 
   return <>
     {showDemo && !open && (

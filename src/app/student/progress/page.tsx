@@ -3,6 +3,7 @@ import { dailyStats, lessonTime, schoolDay } from "@/features/student/report";
 import { requireRole } from "@/server/auth/session";
 import { Button } from "@/components/ui/button";
 
+import { Reschedule } from "../reschedule";
 import { Performance } from "./performance";
 
 export const metadata = { title: "My progress" };
@@ -60,6 +61,8 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className="rounded-full bg-muted px-3 py-1 capitalize">{row.status.replace("_", " ")}</span>
+            {row.status === "scheduled" && row.startsAt > new Date() &&
+              !(data.pickup && row.id === data.next?.id) && <Reschedule lesson={row} />}
             {row.status === "completed" && (
               <Performance completed={done} vehicleType={data.vehicleType} lesson={{
                 number: completedNumbers.get(row.id)!,

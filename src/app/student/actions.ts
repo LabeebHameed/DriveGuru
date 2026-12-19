@@ -24,7 +24,7 @@ export async function arrivalStatus(command?: Command) {
 
   const data = await getStudentDashboard(sub);
   const lesson = data?.next;
-  if (!lesson || !data) return null;
+  if (!lesson || !data || (demo && data.schoolSchedule)) return null;
   const pickup = demo ? await getDemoPickup(data.vehicleType) : data.pickup;
   if (!pickup || checkIns.current(sub) !== live) return null;
 

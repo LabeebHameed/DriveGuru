@@ -1,8 +1,8 @@
 import "server-only";
 import { checkIns } from "./check-in";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { courses, enrollments, lessons, users } from "@/db/schema";
+import { courses, enrollments, lessons, users, vehicles } from "@/db/schema";
 import { lessonsLeft } from "./lessons-left";
 
 /** Everything the student dashboard shows: the active course, lessons left and upcoming lessons. */
@@ -16,6 +16,9 @@ export async function getStudentDashboard(studentId: string) {
     .limit(1);
   if (!enrollment) return null;
 
+  // The admin schema adds a vehicle to each booking. Older local lessons
+  // only receive vehicle details from a pickup request.
+  const vehicleId = "vehicleId" in lessons ? sql`"lessons"."vehicle_id"` : sql`null::uuid`;
   const mine = await db
     .select({
       id: lessons.id,
@@ -24,9 +27,11 @@ export async function getStudentDashboard(studentId: string) {
       status: lessons.status,
       instructor: users.name,
       instructorId: lessons.instructorId,
+      vehicle: { id: vehicles.id, model: vehicles.name, registration: vehicles.regNumber },
     })
     .from(lessons)
     .innerJoin(users, eq(users.id, lessons.instructorId))
+    .leftJoin(vehicles, eq(vehicles.id, vehicleId))
     .where(eq(lessons.enrollmentId, enrollment.id))
     .orderBy(asc(lessons.startsAt));
 
@@ -39,6 +44,7 @@ export async function getStudentDashboard(studentId: string) {
   return {
     ...enrollment,
     lessons: mine,
+    schoolSchedule: "vehicleId" in lessons,
     progress: lessonsLeft(enrollment.lessonCount, completed),
     next: active ?? upcoming[0] ?? null,
     pickup: active ? request?.pickup : undefined,
