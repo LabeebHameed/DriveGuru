@@ -3,12 +3,12 @@
 .simulation-label::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50%; }
 .fleet-tools,.fleet-toggles { flex-wrap:wrap; }
 .admin-workspace { font-variant-numeric:tabular-nums; }
-.admin-workspace :is(.work-line,.guidebook,.work-board,.work-sheet,.dispatch,.agenda) h2 { font-size:18px; font-weight:550; letter-spacing:-.026em; }
+.admin-workspace :is(.work-line,.work-board,.work-sheet,.dispatch,.agenda) h2 { font-size:18px; font-weight:550; letter-spacing:-.026em; }
 .admin-workspace small { font-size:12px; color:var(--soft); }
 .admin-workspace .work-danger { color:var(--destructive); }
 .admin-workspace .work-success { color:var(--live); }
 .admin-workspace .work-warn { color:var(--amber); }
-.admin-workspace :is(.work-line,.day-switch,.work-chip,.work-ticket b,.work-ticket > span,.vehicle-name,.instructor-grid footer,.instructor-grid footer a,.guidebook a) { display:flex; align-items:center; gap:9px; }
+.admin-workspace :is(.work-line,.day-switch,.work-chip,.work-ticket b,.work-ticket > span,.vehicle-name,.instructor-grid footer,.instructor-grid footer a) { display:flex; align-items:center; gap:9px; }
 .work-line { flex-wrap:wrap; }
 .work-line > span { color:var(--soft); margin-inline:6px; }
 .work-line > :is(.work-chip,.bg-primary) { margin-left:auto; }
@@ -23,16 +23,16 @@
 .record-summary a:hover { background:var(--tile); }
 .admin-workspace :target { scroll-margin:50px; outline:2px solid var(--lime); outline-offset:5px; border-radius:10px; }
 .admin-workspace summary { cursor:pointer; }
-.work-more,.licence-tools,.guidebook section { background:var(--panel); border-radius:18px; padding:20px; }
-.work-more > summary,.licence-tools > summary { font-size:15px; font-weight:550; }
+.licence-tools { background:var(--panel); border-radius:18px; padding:20px; }
+.licence-tools > summary { font-size:15px; font-weight:550; }
 .licence-tools { margin:20px 0; }
-:is(.licence-tools,.work-more)[open] > summary { margin-bottom:20px; }
+.licence-tools[open] > summary { margin-bottom:20px; }
 .admin-workspace .admin-profile-heading h2 { font-size:21px; }
 .admin-workspace .admin-profile-field input,.admin-workspace .admin-profile-field select { height:37px; }
 .admin-workspace .admin-profile-field > span:first-child { margin-bottom:4px; }
-.admin-workspace :is(.work-ticket, .instructor-grid, .learner, .guidebook) strong { font-weight:550; font-size:15px; letter-spacing:-.018em; }
+.admin-workspace :is(.work-ticket, .instructor-grid, .learner) strong { font-weight:550; font-size:15px; letter-spacing:-.018em; }
 .admin-workspace :is(.work-ticket,.instructor-grid,.learner,.agenda) small { display:block; margin-top:3px; }
-.admin-workspace :is(.work-ticket, .instructor-grid, .learner,.guidebook,.work-sheet) a:hover { color:var(--lime); }
+.admin-workspace :is(.work-ticket, .instructor-grid, .learner,.work-sheet) a:hover { color:var(--lime); }
 .admin-page .work-sheet { position:fixed; inset:0 0 0 auto; height:100dvh; max-height:none; max-width:100%; width:415px; padding:0; margin:0; border-radius:24px 0 0 24px; }
 .work-sheet > div { min-height:100%; padding:28px; display:flex; flex-direction:column; gap:20px; }
 .work-sheet > div > button { align-self:end; padding:8px; border-radius:50%; background:var(--tile); }
@@ -117,16 +117,6 @@
 .course-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 .course-fields legend,.admin-courses h3 { font-size:15px; font-weight:550; padding:12px 0; }
 .course-fields > div:last-child:has(textarea) { grid-column:1/-1; }
-.guidebook { display:grid; grid-template-columns:240px 1fr; gap:28px; align-items:start; max-width:1100px; }
-.guidebook nav { display:grid; gap:7px; position:sticky; top:25px; }
-.guidebook nav a { background:var(--tile); border-radius:16px; padding:14px; }
-.guidebook nav svg,.guidebook details a { color:var(--lime); }
-.guidebook section { margin-bottom:16px; }
-.guidebook h2 { margin-bottom:12px; }
-.guidebook details { border-top:1px solid var(--border); }
-.guidebook summary { padding:16px 0; font-size:14px; }
-.guidebook p { line-height:1.7; max-width:65ch; color:var(--soft); }
-.guidebook details a { padding-block:14px; }
 @media(max-width:760px) {
   .dispatch-grid,.roster-head { display:none; }
   .dispatch > .work-line:first-child { position:sticky; top:0; z-index:4; background:var(--ground); padding-block:6px; gap:8px; }
@@ -136,9 +126,7 @@
   .learner:not(.roster-head) { grid-template-columns:1fr 1fr; padding:16px; gap:12px; }
   .learner > a:first-child { grid-column:1/-1; }
   .learner .attention { grid-column:1/-1; display:flex; gap:12px; flex-wrap:wrap; }
-  .work-board,.guidebook,.course-fields { grid-template-columns:minmax(0,1fr); }
-  .guidebook nav { position:static; grid-template-columns:1fr 1fr; }
-  .guidebook nav a { padding:10px; }
+  .work-board,.course-fields { grid-template-columns:minmax(0,1fr); }
   .admin-header .admin-actions:has(.admin-search) { flex-basis:100%; }
   .admin-workspace dialog[open] { width:100%; max-width:100%; border-radius:20px 20px 0 0; margin:auto 0 0; }
   .admin-workspace dialog.work-sheet { height:auto; max-height:95dvh; }
@@ -169,7 +157,6 @@
  .admin-workspace .dispatch .day-switch { flex-wrap:nowrap; justify-content:space-between; }
  .admin-workspace .dispatch .day-switch input { padding-inline:8px; }
  .admin-workspace .instructor-grid article { padding:16px; }
- .admin-workspace .guidebook nav { grid-template-columns:1fr; }
 }
 
 .vehicle-art {
