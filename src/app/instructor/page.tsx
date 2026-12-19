@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { fleetFor } from "@/features/fleet/store";
+import { and, eq, notExists } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
-import { lessons, users, vehicles } from "@/db/schema";
+import { lessons, users, pickups } from "@/db/schema";
 import { requireRole } from "@/server/auth/session";
 import { getTodaysLessons } from "@/features/instructor/queries";
 import { formatDate, formatTime } from "@/lib/format";
@@ -17,7 +18,7 @@ async function attendance(id: string, absent: boolean) {
   if (!today.some(row => row.id === id)) return false;
   const changed = await db.update(lessons).set({ status: absent ? "no_show" : "scheduled" })
     .where(and(eq(lessons.id, id), eq(lessons.instructorId, sub),
-      eq(lessons.status, absent ? "scheduled" : "no_show"))).returning({ id: lessons.id });
+      notExists(db.select().from(pickups).where(eq(pickups.lesson,id))), eq(lessons.status, absent ? "scheduled" : "no_show"))).returning({ id: lessons.id });
   revalidatePath("/instructor");
   return changed.length === 1;
 }
@@ -27,7 +28,7 @@ export default async function InstructorPage() {
   const db = await getDb();
   const [profile] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, sub));
   if (!profile) throw new Error("Instructor profile unavailable");
-  const fleet = await db.select({ name: vehicles.name, reg: vehicles.regNumber, status: vehicles.status }).from(vehicles);
+  const fleet = await fleetFor(sub);
   const today = await getTodaysLessons(sub);
   return <Home profile={profile} fleet={fleet} date={formatDate(new Date())} attendance={attendance}
     lessons={today.map(l => ({ id: l.id, name: l.student, time: formatTime(l.startsAt),

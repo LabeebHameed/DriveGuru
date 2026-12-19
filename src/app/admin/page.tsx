@@ -1,3 +1,7 @@
+import { eq, ne } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { vehicles as v, users } from "@/db/schema";
+import { Stickers } from "@/features/fleet/stickers";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { getAdminStats } from "@/features/admin/queries";
@@ -8,6 +12,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   await requireRole("admin");
+  const db = await getDb();
+  const cars = await db.select({id:v.id,qr:v.qr,name:v.name,regNumber:v.regNumber,assigned:v.assigned,status:v.status,owner:users.name})
+    .from(v).leftJoin(users,eq(v.instructor,users.id)).where(ne(v.status,"retired")).orderBy(v.name);
   const stats = await getAdminStats();
   const cards = [
     { label: "Students", value: stats.students },
@@ -28,6 +35,7 @@ export default async function AdminPage() {
           </Card>
         ))}
       </div>
+      <Stickers cars={cars}/>
     </AdminShell>
   );
 }

@@ -1,0 +1,51 @@
+import { expect, test, vi } from "vitest";
+import { getDb } from "@/db/client";
+import { vehicles, users, courses, enrollments, lessons } from "@/db/schema";
+import { operate, fleetFor } from "./store";
+
+test("vehicle ownership, capacity, approval, maintenance and replacement", async () => {
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("PGLITE_DIR", "memory://");
+  const db = await getDb();
+  const ids = await Promise.all(["instructor","instructor","student","student","admin"].map(async (role,i) => {
+    const [u] = await db.insert(users).values({name:role,email:i+"@example.test",role:role as typeof users.$inferInsert.role,passwordHash:"test"}).returning();
+    return u!.id;
+  }));
+  const [a,b,s,t,admin] = ids as [string,string,string,string,string];
+  const [car,car2] = await db.insert(vehicles).values(["A","B"].map(regNumber=>({regNumber,type:"car" as const,name:regNumber}))).returning();
+  const qr = "driveguru:vehicle:"+car!.qr;
+  const scan = (who:string, code=qr)=>operate(who===a||who===b?"instructor":"student",who,"scan",code);
+  expect(await scan(s)).toBeTruthy();
+  const results = await Promise.all([scan(a),scan(b)]);
+  expect(results.filter(x=>!x)).toHaveLength(1);
+  const owner = results[0] ? b : a;
+  const since = (await fleetFor(owner)).cars[0]!.since;
+  const act = (cmd:Parameters<typeof operate>[2],lesson?:string)=>operate("instructor",owner,cmd,car!.id,since,lesson);
+  expect(await scan(owner,"driveguru:vehicle:"+car2!.qr)).toBeTruthy();
+  expect(await scan(s)).toBeTruthy();
+  const [course] = await db.insert(courses).values({name:"car",vehicleType:"car",priceInr:1,lessonMinutes:30}).returning();
+  for (const studentId of [s,t]) {
+    const [e] = await db.insert(enrollments).values({courseId:course!.id,studentId}).returning();
+    await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:new Date(),durationMinutes:30});
+  }
+  expect(await scan(s)).toBe("");
+  expect(await scan(s)).toBeTruthy();
+  const id = (await fleetFor(owner)).riders[0]!.id;
+  expect(await act("start",id)).toBeTruthy();
+  expect(await act("confirm",id)).toBe("");
+  expect(await scan(t)).toBeTruthy();
+  expect(await act("cancel")).toBeTruthy();
+  expect(await act("start",id)).toBe("");
+  expect(await act("drop",id)).toBeTruthy();
+  expect(await act("finish",id)).toBe("");
+  expect(await act("drop",id)).toBe("");
+  expect(await act("repair")).toBe("");
+  expect(await scan(t)).toBeTruthy();
+  expect(await act("road")).toBe("");
+  expect(await act("cancel")).toBe("");
+  expect(await scan(b)).toBe("");
+  expect(await operate("admin",admin,"release",car!.id,(await fleetFor(b)).cars[0]!.since)).toBe("");
+  expect(await operate("admin",admin,"rotate",car!.id)).toBe("");
+  expect(await scan(a)).toBeTruthy();
+  vi.unstubAllEnvs();
+},30000);

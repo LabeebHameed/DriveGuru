@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export function Scanner({ code, accept }: { code: string; accept: () => void }) {
+export function Scanner({ accept }: { accept: (code: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState("Opening camera…");
   const callback = useRef(accept);
@@ -29,7 +29,7 @@ export function Scanner({ code, accept }: { code: string; accept: () => void }) 
         player.srcObject = stream;
         await player.play();
         if (stopped) return;
-        setMessage("Center the student’s QR code in the frame.");
+        setMessage("Center the vehicle’s QR code in the frame.");
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
         timer = window.setInterval(() => {
@@ -40,9 +40,9 @@ export function Scanner({ code, accept }: { code: string; accept: () => void }) 
           const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const qr = decode(data.data, data.width, data.height);
           if (!qr) return;
-          if (qr.data !== code) return setMessage("Wrong QR code. Check the selected student.");
+
           stop();
-          callback.current();
+          callback.current(qr.data);
         }, 250);
       } catch {
         if (!stopped) setMessage("Camera unavailable. Check camera permission and try again.");
@@ -51,7 +51,7 @@ export function Scanner({ code, accept }: { code: string; accept: () => void }) 
     }
     start();
     return stop;
-  }, [code]);
+  }, []);
   return <>
     <video ref={video} muted playsInline className="max-h-56 w-full rounded-xl bg-black object-contain"/>
     <p role="status" className="my-2 text-sm">{message}</p>

@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CarFront, CircleUserRound, House, Timer, X } from "lucide-react";
-import { Scanner } from "@/features/instructor/scanner";
+import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
+import { run } from "@/features/fleet/actions";
+import type { Fleet, Command } from "@/features/fleet/store";
 import { useTrip } from "@/features/instructor/use-trip";
 import { Logo } from "@/components/logo";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
@@ -16,11 +18,11 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
   profile: { name: string; email: string };
   date: string;
   lessons: Lesson[];
-  fleet: { name: string; reg: string; status: string }[];
+  fleet: Fleet;
   attendance: (id: string, absent: boolean) => Promise<boolean>;
 }) {
   const preview = profile.email.endsWith("@driveguru.test");
-  const [demo, setDemo] = useState(preview);
+  const [demo, setDemo] = useState(preview && !fleet.cars.some(c=>c.mine));
   const [tab, setTab] = useState("Home");
   const [absent, setAbsent] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
@@ -33,11 +35,28 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
     time: ["8:00 am", "8:30 am", "9:30 am", "10:00 am", "10:30 am"][i] ?? "",
     status: absent.includes(name) ? "no_show" : "scheduled",
   })) : lessons;
-  const [scan, setScan] = useState(false);
-  const { rides, active, clock, update, ready, reset } = useTrip("trip:" + profile.email + ":" + date + ":" + demo);
-  const vehicle = demo ? fleet.find(v => v.reg === "KA01CD5678") : undefined;
-  const driver = rows.find(s => s.id === active);
+  const [notice,setNotice] = useState("");
+  const vehicle = fleet.cars.find(c=>c.mine);
+  const { rides, active, clock, update, ready, reset } = useTrip("trip:" + profile.email + ":" + date + ":" + demo + ":" + vehicle?.since);
+
+  const road = vehicle?.label==="On road";
+  const live = fleet.riders.find(r=>r.driving && !r.finished);
+  const driver = demo && road ? rows.find(s=>s.id===active) : undefined;
+  async function manage(cmd:Command,id:string) {
+    if (!vehicle) return;
+    setBusy(true);
+    try {
+      const message = await run(cmd,vehicle.id,vehicle.since,id);
+      setNotice(message);
+      if (!message) dialog.current?.close();
+    } catch { setNotice("Connection lost. Refresh to check the trip."); } finally { setBusy(false); }
+  }
   function status(s: Lesson) {
+    if (!demo) {
+      const r = fleet.riders.find(r=>r.id===s.id);
+      if (r) return r.finished?"Finished":r.driving?"Driving":r.confirmed?"Picked up":"Confirm pickup";
+      return s.status==="scheduled"?"Waiting":s.status==="no_show"?"Absent":s.status;
+    }
     if (s.status === "no_show") return "Absent";
     if (s.status !== "scheduled") return s.status;
     return rides[s.id]?.state ?? "Waiting";
@@ -48,12 +67,14 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
   const minutes = current?.type === "Refresher" ? 60 : 30;
   function change(next: Parameters<typeof update>[1]) {
     if (!current) return;
+    if (!demo) {
+      void manage(next==="Driving"?"start":next==="Finished"?"finish":"drop",current.id);
+      return;
+    }
     update(current.id, next, minutes);
-    setScan(false);
     dialog.current?.close();
   }
   function open(i: number) {
-    setScan(false);
     setIndex(i);
     setDetails(false);
     setError(false);
@@ -72,26 +93,38 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
 
   return (
     <div className="mx-auto min-h-svh max-w-md px-4 pb-20 [@media(max-height:730px)]:max-w-[370px]">
-      <ServiceWorkerRegister />
+      <ServiceWorkerRegister /><Refresh/>
       <header className="flex h-12 min-[731px]:h-14 items-center justify-between">
         <Logo /><span className="text-sm text-muted-foreground">{date}</span>
       </header>
       <main>
         <div className="mb-2 flex items-center justify-between">
           <h1 className="text-2xl font-semibold tracking-tight">{tab === "Home" ? "Today’s route" : tab}</h1>
+          {tab==="Vehicle" && <VehicleScan disabled={!!vehicle}/>}
           {preview && (tab === "Home" || tab === "Session") &&
             <div className="flex rounded-full border bg-card p-1 text-xs font-medium">
               {["Demo", "My lessons"].map((label, i) =>
-                <button key={label} aria-pressed={demo === !i} disabled={!!active && demo !== !i} onClick={() => setDemo(!i)}
+                <button key={label} aria-pressed={demo === !i} disabled={!!driver && demo !== !i} onClick={() => setDemo(!i)}
                   className="rounded-full px-3 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground">{label}</button>)}
             </div>}
         </div>
-        {(tab === "Home" || tab === "Vehicle") &&
+        {notice && <p role="alert" className="mb-2 text-sm">{notice}</p>}
+        {tab === "Home" &&
           <div className="mb-2 flex items-center gap-2 text-xs">
             <CarFront size={17} className="text-primary"/>
-            <span>{demo ? "Assigned vehicle (demo)" : "Assigned vehicle"}</span>
-            <b>{vehicle ? vehicle.name + " · " + vehicle.reg : "Not assigned"}</b>
+            <span>Assigned vehicle</span>
+            <b>{vehicle ? vehicle.name + " · " + vehicle.reg+" · "+vehicle.label : "Scan in Vehicle"}</b>
           </div>}
+        {fleet.riders.map(r=><div key={r.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm">
+          <strong>{r.name}</strong>
+          {!r.confirmed ? <><span>Present in vehicle?</span>
+            <button disabled={busy} className="font-medium text-primary" onClick={()=>manage("confirm",r.id)}>Confirm pickup</button>
+            <button disabled={busy} onClick={()=>manage("reject",r.id)}>Reject</button></> :
+          r.driving && !r.finished ? <><Countdown start={r.driving} minutes={r.count===null?60:30}/>
+            <button disabled={busy} onClick={()=>manage("finish",r.id)}>End session</button></> :
+          <>{!r.finished && <button disabled={busy||!!live||!!driver} onClick={()=>manage("start",r.id)}>Start driving · {r.count===null?60:30} min</button>}
+            <button disabled={busy} onClick={()=>manage("drop",r.id)}>Mark dropped off</button></>}
+        </div>)}
         {driver && <button className="mb-2 flex w-full justify-between rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground" onClick={() => open(rows.indexOf(driver))}>
           <span>{driver.name} · {clock === "00:00" ? "Time’s up" : "Driving"}</span><span className="tabular-nums">{clock}</span>
         </button>}
@@ -121,11 +154,7 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
             <span>{s.name} · {s.minutes} min<br/>{s.time}</span>{status(s)}
           </button>)}
         {!rows.length && (tab === "Session" || tab === "Home") && <p>No lessons today.</p>}
-        {tab === "Vehicle" && <>
-          <h2 className="mb-3">School fleet</h2>
-          {!fleet.length && <p>No vehicles registered.</p>}
-          {fleet.map(v => <p key={v.reg} className="mb-2 rounded-xl border bg-card p-4">{v.name} · {v.reg}<br/>{v.status.replace("_", " ")}</p>)}
-        </>}
+        {tab==="Vehicle" && <FleetPanel fleet={fleet} blocked={!!driver}/>}
         {tab === "Profile" && <form action={logout} className="rounded-xl border bg-card p-5">
           <strong>{profile.name}</strong><p>{profile.email}</p><button className="mt-5 font-medium text-primary">Sign out</button>
         </form>}
@@ -136,23 +165,20 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
           <span className={name === tab ? "rounded-full bg-primary/10 px-4 py-1" : "py-1"}><Icon size={21}/></span>{name}
         </button>)}
       </nav>
-      <dialog onClose={() => setScan(false)} ref={dialog} aria-label="Student options" className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/40">
+      <dialog ref={dialog} aria-label="Student options" className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/40">
         {current && <>
           <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">{current.name}</h2>
             <button aria-label="Close" onClick={() => dialog.current?.close()} className="p-2"><X size={20}/></button></div>
           <p className="mb-4 text-sm">{demo && "Demo · "}{current.type} · {current.time} · {minutes} min · {state}</p>
-          {scan ? <>
-            <Scanner code={"driveguru:" + current.id} accept={() => change("Picked up")}/>
-            <button className="w-full rounded-lg border p-3" onClick={() => setScan(false)}>Cancel scan</button>
-          </> : <>
           <div className="mb-2 grid gap-2 [&_button]:rounded-xl [&_button]:border [&_button]:p-3 [&_button]:font-medium">
             {ready && state === "Waiting" && <>
-              <button onClick={() => setScan(true)}>Scan QR code</button>
-              {demo && <button onClick={() => change("Picked up")}>Simulate pickup · Demo</button>}
+              {!road ? <p>Scan an available vehicle in the Vehicle tab first.</p> : demo ?
+                <button disabled={!!fleet.riders.length || rows.filter(s=>["Picked up","Driving","Finished"].includes(status(s))).length >= (vehicle?.capacity??0)}
+                  onClick={()=>change("Picked up")}>Simulate pickup · Demo</button> : <p>Ask the student to scan the vehicle QR.</p>}
             </>}
-            {state === "Picked up" && <button disabled={!!active} onClick={() => change("Driving")}>
-              {active ? "Finish the active session first" : "Start driving · " + minutes + " min"}</button>}
-            {state === "Driving" && <button onClick={() => change("Finished")}>End session · {clock}</button>}
+            {state === "Picked up" && <button disabled={!road||busy||!!live||!!driver} onClick={() => change("Driving")}>
+              {live||driver ? "Finish the active session first" : "Start driving · " + minutes + " min"}</button>}
+            {state === "Driving" && <button onClick={() => change("Finished")}>End session {demo && clock}</button>}
             {(state === "Picked up" || state === "Finished") && <button onClick={() => change("Dropped off")}>Mark dropped off</button>}
           </div>
           {details && <div className="mb-3 rounded-xl bg-muted p-3 text-sm">
@@ -162,10 +188,25 @@ export function Home({ profile, date, lessons, fleet, attendance }: {
           </div>}
           <button className="w-full rounded-xl bg-primary p-3 text-primary-foreground" aria-expanded={details} onClick={() => setDetails(!details)}>{details ? "Hide details" : "Show details"}</button>
           {(missing || state === "Waiting") && <button disabled={busy} className="mt-2 w-full rounded-xl border p-3" onClick={toggle}>{missing ? "Undo absence" : "Mark as absent"}</button>}
-          </>}
+          {notice && <p role="alert">{notice}</p>}
           {error && <p role="alert">Couldn’t save attendance. Refresh and try again.</p>}
         </>}
       </dialog>
     </div>
   );
+}
+
+
+function Countdown({start,minutes}:{start:Date;minutes:number}) {
+  const [text,setText] = useState("Driving");
+  useEffect(()=>{
+    function tick() {
+      const left = Math.ceil((start.getTime()+minutes*60000-Date.now())/1000);
+      setText(left<=0?"Time’s up":Math.floor(left/60)+":"+String(left%60).padStart(2,"0"));
+    }
+    tick();
+    const id=setInterval(tick,1000);
+    return ()=>clearInterval(id);
+  },[start,minutes]);
+  return <span className="tabular-nums">{text}</span>;
 }

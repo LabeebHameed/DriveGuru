@@ -49,8 +49,8 @@ const [twoWheeler, carLearner] = await db
 
 await db.insert(vehicles).values([
   { name: "Activa 125", type: "two_wheeler", regNumber: "KA01AB1234" },
-  { name: "Maruti Swift", type: "car", regNumber: "KA01CD5678" },
-  { name: "Hyundai i10", type: "car", regNumber: "KA01EF9012" },
+  { name: "Maruti Swift", type: "car", capacity: 4, regNumber: "KA01CD5678" },
+  { name: "Hyundai i10", type: "car", capacity: 4, regNumber: "KA01EF9012" },
 ]);
 
 const [yasinEnrollment, priyaEnrollment] = await db

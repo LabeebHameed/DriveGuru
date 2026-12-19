@@ -1,3 +1,7 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { vehicles, pickups } from "@/db/schema";
+import { VehicleScan, Refresh } from "@/features/fleet/controls";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MobileShell } from "@/components/shell/mobile-shell";
 import { getStudentDashboard } from "@/features/student/queries";
@@ -9,10 +13,16 @@ export const dynamic = "force-dynamic";
 
 export default async function StudentPage() {
   const session = await requireRole("student");
+  const db = await getDb();
+  const [ride] = await db.select({name:vehicles.name, reg:vehicles.regNumber, confirmed:pickups.confirmed})
+    .from(pickups).innerJoin(vehicles,eq(vehicles.id,pickups.vehicle)).where(eq(pickups.student,session.sub));
   const data = await getStudentDashboard(session.sub);
 
   return (
     <MobileShell home="/student">
+      <div className="mb-4">
+        {ride ? <><Refresh/><p className="rounded-xl border bg-card p-4">{ride.name} · {ride.reg}<br/>{ride.confirmed?"Checked in":"Awaiting instructor confirmation"}</p></> : <VehicleScan student/>}
+      </div>
       {!data ? (
         <p className="text-sm text-muted-foreground">No active course.</p>
       ) : (
