@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { lessonNotes, lessons } from "@/db/schema";
@@ -35,7 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const [note] = await db
     .insert(lessonNotes)
     .values({ lessonId: id, instructorId: owner.instructorId, ...values })
-    .onConflictDoUpdate({ target: lessonNotes.lessonId, set: values })
+    .onConflictDoUpdate({ target: lessonNotes.lessonId, set: { ...values, skills: sql`${lessonNotes.skills} || excluded.skills` } })
     .returning();
   if (owner.status === "scheduled") await completeLesson(id);
   const [lesson] = await db.select({ id: lessons.id, status: lessons.status }).from(lessons).where(eq(lessons.id, id));

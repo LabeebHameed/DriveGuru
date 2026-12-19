@@ -40,10 +40,10 @@ export class CheckIns {
     const previous = this.current(input.student);
     if (previous && previous.pickup.assigned === input.pickup.assigned &&
         previous.pickup.vehicleId === input.pickup.vehicleId &&
-        !["waiting", "declined"].includes(previous.phase)) return false;
+        (previous.phase !== "declined" && !(arrived && previous.phase === "waiting"))) return false;
     this.records.set(input.student, {
       ...input, id: randomUUID(), phase: arrived ? "prompt" : "waiting",
-      expires: Date.now() + (arrived ? 5 : 60) * 60_000,
+      expires: Date.now() + (arrived ? 5 : 10) * 60_000,
     });
     return true;
   }

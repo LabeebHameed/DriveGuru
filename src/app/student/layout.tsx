@@ -1,3 +1,4 @@
+import { DriverCard } from "@/features/ratings/card";
 import "./standalone.css";
 import { LogOut } from "lucide-react";
 import { requireRole } from "@/server/auth/session";
@@ -24,6 +25,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
         <div className="flex items-center gap-2">
           <InstallApp />
           <AvatarMenu initials={initials(name)} name={name}>
+            <DriverCard />
             <form action={logout}>
               <button type="submit"
                 className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium hover:bg-muted">

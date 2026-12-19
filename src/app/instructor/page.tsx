@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { fleetFor } from "@/features/fleet/store";
 import { and, eq, notExists } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -30,7 +31,7 @@ export default async function InstructorPage() {
   const { sub } = await requireRole("instructor");
   const db = await getDb();
   const [profile] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, sub));
-  if (!profile) throw new Error("Instructor profile unavailable");
+  if (!profile) redirect("/login");
   const fleet = await fleetFor(sub);
   const now = new Date();
   const today = await getRouteLessons(sub, now);

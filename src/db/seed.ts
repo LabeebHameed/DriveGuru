@@ -375,6 +375,11 @@ function makeNote(lessonId: string, instructorId: string, kind: LessonKind, cour
   const vals = Object.values(skills);
   const overall = clamp(Math.round(vals.reduce((a, b) => a + b, 0) / vals.length), 1, 5);
   const remarks = weak && !sim ? "Still struggling with reverse parking and hill start; practise in the empty lot." : pick(REMARKS[overall]!);
+  if (!sim) Object.assign(skills, {
+    confidence: overall, decision_making: clamp(overall - 1, 1, 5),
+    independence: clamp(overall + (noteCounter % 3) - 1, 1, 5),
+    consistency: clamp(overall + 1, 1, 5), awareness: clamp(overall + (noteCounter % 2), 1, 5),
+  });
   noteRows.push({ lessonId, instructorId, skills, overall, remarks });
   void SKILLS; // skill keys come from the shared SKILLS map
 }

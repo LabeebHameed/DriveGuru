@@ -44,3 +44,16 @@ test("daily totals use Pune dates and completed durations", () => {
   const row = { startsAt: new Date("2026-05-10T19:00Z"), durationMinutes: 45, status: "completed" };
   expect(dailyStats([row, { ...row, status: "scheduled" }], "2026-05-11")).toEqual({ count: 1, minutes: 45 });
 });
+
+test("nearby alerts cannot open the scanner or replace an arrival", () => {
+  const store = new CheckIns();
+  expect(store.send(input, false)).toBe(true);
+  const nearby = store.current("s")!;
+  expect(nearby.phase).toBe("waiting");
+  expect(store.answer("s", nearby.id, true)).toBe(false);
+  expect(store.send(input, false)).toBe(false);
+  expect(store.send(input, true)).toBe(true);
+  expect(store.current("s")?.phase).toBe("prompt");
+  expect(store.send(input, false)).toBe(false);
+  expect(store.answer("s", nearby.id, true)).toBe(false);
+});

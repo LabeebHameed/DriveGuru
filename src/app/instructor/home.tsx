@@ -1,7 +1,9 @@
 "use client";
 
+import { DriverCard } from "@/features/ratings/card";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { nearPickup } from "@/features/fleet/nearby";
+import { useEffect, useRef, useState } from "react";
 import { VehicleScan, FleetPanel, Refresh } from "@/features/fleet/controls";
 import { notifyPickup, run } from "@/features/fleet/actions";
 import type { Fleet, Command } from "@/features/fleet/store";
@@ -38,6 +40,14 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
   const rows = lessons;
   const vehicle = fleet.cars.find(c => c.mine);
   const road = vehicle?.label === "On road";
+  const [watching, watch] = useState("");
+  const target = rows.find(s => s.id === watching && status(s) === "Waiting" && s.vehicleType === vehicle?.type);
+  const pending = fleet.riders.find(r => !r.confirmed);
+  const approval = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (pending?.id) approval.current?.showModal();
+    else approval.current?.close();
+  }, [pending?.id]);
   const live = fleet.riders.find(r => r.driving && !r.finished);
 
   async function manage(cmd: Command, id: string) {
@@ -76,13 +86,14 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
     } catch { setError(true); }
     finally { setBusy(false); }
   }
-  async function notify() {
+  async function notify(arrived = true) {
     if (!current || !vehicle) return;
     setBusy(true);
     try {
-      const sent = await notifyPickup(current.id, vehicle.id);
+      if (watching === current.id) watch("");
+      const sent = await notifyPickup(current.id, vehicle.id, arrived);
       if (sent) setSheet(false);
-      setNotice(sent ? "Arrival sent. Ask the student to scan the vehicle sticker." : "Check the assignment or pending invitation.");
+      setNotice(sent && !arrived ? "Nearby alert sent to " + current.name : sent ? "Arrival sent. Ask the student to scan the vehicle sticker." : "Check the assignment or pending invitation.");
     } finally { setBusy(false); }
   }
 
@@ -104,7 +115,19 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
       <Header name={profile.name} title={tab === "Vehicle" ? "Vehicle" : undefined}>
         {tab === "Vehicle" && <VehicleScan variant="icon" disabled={!!vehicle} />}
       </Header>
+      {pending && <dialog ref={approval} aria-labelledby="approve-title" className="m-auto w-[90%] max-w-sm rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/50">
+        <h2 id="approve-title" className="text-xl font-semibold">Approve attendance?</h2>
+        <p className="my-4"><strong>{pending.name}</strong> scanned the QR code for {vehicle?.name} · {vehicle?.reg}. Only approve if the student is in the vehicle.</p>
+        {notice && <p role="status" className="mb-2 text-sm">{notice}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <button disabled={busy} className="rounded-xl border p-3" onClick={()=>manage("reject",pending.id)}>Reject</button>
+          <button disabled={busy} className="rounded-xl bg-primary p-3 text-primary-foreground" onClick={()=>manage("confirm",pending.id)}>Approve</button>
+        </div>
+        <button className="mt-2 w-full p-2 text-sm" onClick={()=>approval.current?.close()}>Review later</button>
+      </dialog>}
       <main>
+        {target?.stops && vehicle && <NearbyAlert key={target.id} student={target} point={target.stops.pickup} vehicle={vehicle.id} stop={watch} report={setNotice}/>}
+
         {notice && !sheet && <p role="alert" className="mb-2 text-sm">{notice}</p>}
         {tab === "Home" && <>
           <div className="flex items-center justify-between">
@@ -140,6 +163,7 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                 <button disabled={busy} className={dark + " bg-background text-foreground"} onClick={() => manage("confirm", r.id)}>Confirm pickup</button>
                 <button disabled={busy} className={dark + " bg-white/15"} onClick={() => manage("reject", r.id)}>Reject</button>
               </> : <>
+                {r.finished && <DriverCard lessonId={r.id} label="Rate session" />}
                 {!r.finished && <button disabled={busy || !!live} className={dark + " bg-background text-foreground"} onClick={() => manage("start", r.id)}>Start driving · {r.minutes} min</button>}
                 <button disabled={busy} className={dark + " bg-white/15"} onClick={() => manage("drop", r.id)}>Mark dropped off</button>
               </>}
@@ -165,10 +189,11 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                       : s.id === nextRow?.id ? <span className="flex h-7 items-center rounded-full bg-primary px-[11px] text-[11px] font-medium text-primary-foreground">Pick up</span>
                       : <span className="text-[11px] text-muted-foreground">{t === "Waiting" ? "Waiting" : t}</span>}
                   </>;
-                  const base = "flex min-h-[46px] w-full items-center gap-2.5 rounded-[18px] px-2 text-left text-[13px]";
-                  return <li key={s.id}>
+                  const base = "flex min-h-[46px] min-w-0 flex-1 items-center gap-2.5 rounded-[18px] px-2 text-left text-[13px]";
+                  return <li key={s.id} className="flex items-center gap-1 pr-1">
                     {t === "Confirm pickup" ? <div className={base}>{body}</div> :
                       <button onClick={() => open(s.id)} className={cn(base, t === "Finished" && "opacity-60", (t === "Driving" || t === "Picked up") && "bg-background")}>{body}</button>}
+                    <DriverCard lessonId={s.id} compact={t !== "Finished"} label={t === "Finished" ? "Rate" : "View stats for "+s.name} />
                   </li>;
                 })}
               </ol>}
@@ -183,6 +208,7 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
                     <span className="block truncate font-medium">{s.name}</span>
                     <span className="block truncate text-[11px] text-muted-foreground">{s.time} · {s.stops?.label ?? "Pickup not set"}</span>
                   </span>
+                  <DriverCard lessonId={s.id} compact label={"View stats for "+s.name} />
                 </li>)}
               </ol>}
           </>}
@@ -194,7 +220,7 @@ export function Home({ profile, date, tomorrow, lessons, fleet, attendance, map,
         data={map.today} stops={stops} regNumber={vehicle?.reg}
         road={!!road} matches={vehicle?.type === current.vehicleType} live={!!live} busy={busy}
         rider={fleet.riders.some(r => r.id === current.id)} notice={notice} error={error}
-        onClose={() => setSheet(false)} onNotify={notify} onAbsent={toggle}
+        onClose={() => setSheet(false)} onNotify={notify} onWatch={() => { watch(current.id); setSheet(false); }} onAbsent={toggle}
         onCommand={cmd => void manage(cmd, current.id)} />}
     </div>
   );
@@ -218,4 +244,36 @@ function Countdown({ start, minutes }: { start: Date; minutes: number }) {
     return () => clearInterval(id);
   }, [start, minutes]);
   return <span className="tabular-nums">{text}</span>;
+}
+
+function NearbyAlert({student, point, vehicle, stop, report}: {
+  student: Lesson; point: NonNullable<Lesson["stops"]>["pickup"]; vehicle: string;
+  stop: (id:string)=>void; report: (message:string)=>void;
+}) {
+  const {id, name} = student;
+  const [lon, lat] = point;
+  useEffect(() => {
+    let active = true;
+    let sent = false;
+    function finish(message: string) {
+      if (!active) return;
+      stop("");
+      report(message);
+    }
+    function failed() { finish("Location unavailable. Send a nearby alert manually."); }
+    if (!navigator.geolocation) { failed(); return; }
+    const token = navigator.geolocation.watchPosition(async position => {
+      if (!active || sent || !nearPickup([lon, lat], position.coords)) return;
+      sent = true;
+      try {
+        const ok = await notifyPickup(id, vehicle, false);
+        finish(ok ? "Nearby alert sent to " + name + "." : "Check the assignment or pending invitation.");
+      } catch { finish("Unable to notify " + name + ". Try sending manually."); }
+    }, () => { if (!sent) failed(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+    return () => { active = false; navigator.geolocation.clearWatch(token); };
+  }, [id, name, vehicle, lon, lat, stop, report]);
+  return <div role="status" className="mb-3 flex items-center justify-between rounded-xl bg-primary/10 p-3 text-sm">
+    <span>GPS alert for {name} within 300 m. Keep this page open.</span>
+    <button className="p-2 font-semibold" onClick={()=>stop("")}>Cancel</button>
+  </div>;
 }

@@ -1,4 +1,7 @@
 import "server-only";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { users } from "@/db/schema";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -24,7 +27,12 @@ export async function endSession() {
 /** The current session, or null when signed out. */
 export const getSession = cache(async (): Promise<SessionPayload | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return verifySession(token, env.sessionSecret);
+  const session = await verifySession(token, env.sessionSecret);
+  if (!session) return null;
+  // A signed cookie may outlive its account or a change of demo database.
+  const db = await getDb();
+  const [account] = await db.select({ role: users.role }).from(users).where(eq(users.id, session.sub));
+  return account?.role === session.role ? session : null;
 });
 
 /** Page guard: signed-out users go to /login, other roles to their own home. Returns the session. */

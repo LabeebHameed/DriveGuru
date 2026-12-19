@@ -6,7 +6,7 @@ import { requireRole } from "@/server/auth/session";
 import { cn } from "@/lib/utils";
 
 import { Reschedule } from "../reschedule";
-import { Performance } from "./performance";
+import { DriverCard } from "@/features/ratings/card";
 
 export const metadata = { title: "My progress" };
 
@@ -82,7 +82,7 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
           <span className="flex h-[22px] items-center rounded-full bg-accent-tint px-2.5 text-[11px] font-medium text-primary">{minutes} min driven</span>
           {left !== null && <span className="flex h-[22px] items-center rounded-full bg-muted px-2.5 text-[11px] font-medium text-ink-2">{left} left</span>}
         </div>
-        <div><Performance completed={done} tone="solid" /></div>
+        <div><DriverCard label="My stats" /></div>
       </div>
     </section>
 
@@ -134,12 +134,7 @@ export default async function Progress({ searchParams }: PageProps<"/student/pro
             </div>
             {(canReschedule || canReview) && <div className="flex gap-2 pl-12">
               {canReschedule && <Reschedule lesson={row} />}
-              {canReview && <Performance completed={done} lesson={{
-                number: completedNumbers.get(row.id)!,
-                time: lessonTime(row.startsAt),
-                instructor: row.instructor,
-                minutes: row.durationMinutes,
-              }} />}
+              {canReview && <DriverCard lessonId={row.id} label={`Lesson ${completedNumbers.get(row.id)} stats`} />}
             </div>}
           </li>;
         })}

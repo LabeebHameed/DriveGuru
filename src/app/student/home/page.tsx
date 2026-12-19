@@ -80,7 +80,7 @@ export default async function Home() {
       </div>}
     </LiveMap>}
 
-    <section aria-label="Next lesson" className="rounded-[22px] border bg-card">
+    <section data-student-home="" aria-label="Next lesson" className="rounded-[22px] border bg-card">
       {!next ? <p className="px-4 py-3.5">Nothing scheduled.</p> : <>
         <div className="flex items-center gap-3 px-4 py-3.5">
           <div className="min-w-0 flex-1">

@@ -10,3 +10,14 @@
     display: none;
   }
 }
+
+/* Keep native scrolling on Student Home in regular browser tabs too. */
+html:has([data-student-home]),
+[data-student-app]:has([data-student-home]) dialog {
+  scrollbar-width: none;
+}
+
+html:has([data-student-home])::-webkit-scrollbar,
+[data-student-app]:has([data-student-home]) dialog::-webkit-scrollbar {
+  display: none;
+}

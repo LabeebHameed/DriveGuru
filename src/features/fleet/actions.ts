@@ -21,8 +21,8 @@ export async function run(action:Command,id:string,since?:string,lesson?:string)
 }
 
 
-export async function notifyPickup(lesson:string,vehicle:string) {
-  return sendPickup(lesson,vehicle);
+export async function notifyPickup(lesson:string,vehicle:string, arrived = true) {
+  return sendPickup(lesson,vehicle,arrived);
 }
 
 export async function instructorRevision() {

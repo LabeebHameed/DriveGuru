@@ -20,7 +20,7 @@ const chip: Record<string, string> = {
 };
 
 /** Bottom sheet over a full-height map for one student: where to collect them and what to do next. */
-export function PickupSheet({ row, number, total, state, data, stops, regNumber, road, matches, live, busy, rider, notice, error, onClose, onNotify, onCommand, onAbsent }: {
+export function PickupSheet({ row, number, total, state, data, stops, regNumber, road, matches, live, busy, rider, notice, error, onClose, onNotify, onWatch, onCommand, onAbsent }: {
   row: Lesson; number: number; total: number; state: string;
   data: RouteMapData; stops: MapStop[];
   regNumber?: string;
@@ -35,7 +35,8 @@ export function PickupSheet({ row, number, total, state, data, stops, regNumber,
   rider: boolean;
   notice: string; error: boolean;
   onClose: () => void;
-  onNotify: () => void;
+  onNotify: (arrived: boolean) => void;
+  onWatch: () => void;
   onCommand: (cmd: "start" | "finish" | "drop") => void;
   onAbsent: (absent: boolean) => void;
 }) {
@@ -78,8 +79,12 @@ export function PickupSheet({ row, number, total, state, data, stops, regNumber,
         {state === "Waiting" && <>
           {!road ? <p className="rounded-2xl bg-warn-tint px-3.5 py-3 text-sm text-warn">Scan an available vehicle in the Vehicle tab first.</p>
             : !matches ? <p className="rounded-2xl bg-warn-tint px-3.5 py-3 text-sm text-warn">Choose a vehicle matching this course.</p> : null}
+          {ready && <div className="grid gap-2">
+            {row.stops && <button disabled={busy} className={quiet} onClick={onWatch}>Auto-alert within 300 m · Use GPS</button>}
+            <button disabled={busy} className={quiet} onClick={() => onNotify(false)}>Send nearby alert now</button>
+          </div>}
           <div className="flex gap-2">
-            {ready && <button disabled={busy} className={primary} onClick={onNotify}>Notify {first} you’ve arrived</button>}
+            {ready && <button disabled={busy} className={primary} onClick={() => onNotify(true)}>Notify {first} you’ve arrived</button>}
             <button disabled={busy} className={absentBtn + (ready ? "" : " flex-1")} onClick={() => onAbsent(true)}>Mark absent</button>
           </div>
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ScanLine size={13} aria-hidden="true" />{first} boards by scanning the car’s QR, no check-in needed.</p>

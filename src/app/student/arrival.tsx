@@ -62,7 +62,8 @@ export function Arrival() {
   }, [router]);
 
   const ready = status?.phase === "ready";
-  const open = status?.phase === "prompt" || (ready && status.id !== hiddenId);
+  const nearby = status?.phase === "waiting";
+  const open = status?.phase === "prompt" || ((ready || nearby) && status.id !== hiddenId);
   useEffect(() => {
     if (!status) return;
     const timer = setTimeout(() => {
@@ -107,14 +108,18 @@ export function Arrival() {
       <Button className="mb-4" onClick={() => setHiddenId("")}>Scan vehicle</Button>}
     <dialog ref={dialog} aria-labelledby="arrival-title" onCancel={event => {
       event.preventDefault();
-      if (ready) setHiddenId(status.id);
+      if (ready || nearby) setHiddenId(status.id);
       else answer(false);
     }}
       className="m-auto max-h-[90svh] w-[min(92vw,23rem)] rounded-3xl bg-card p-6 text-center text-foreground backdrop:bg-black/50">
       <h2 id="arrival-title" aria-live="polite" className="text-xl font-semibold">
-        {ready ? "Scan vehicle sticker" : `${status?.name} has arrived`}
+        {nearby ? "Your vehicle is nearby" : ready ? "Scan vehicle sticker" : `${status?.name} has arrived`}
       </h2>
-      {ready ? <>
+      {nearby ? <>
+        <p className="my-4">{status.name} is approaching your pickup point in a {status.model} · <strong>{status.registration}</strong>.</p>
+        <p className="mb-4 text-sm">Wait for the arrival alert before scanning the vehicle QR code.</p>
+        <Button className="w-full" onClick={() => setHiddenId(status.id)}>Got it</Button>
+      </> : ready ? <>
         <p className="mt-2 text-sm">{status.model} · <strong>{status.registration}</strong></p>
         {busy ? <p role="status" className="my-5">Checking vehicle…</p> :
           mismatch ? (

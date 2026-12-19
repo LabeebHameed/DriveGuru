@@ -6,7 +6,7 @@ import { requireRole } from "@/server/auth/session";
 import { checkIns } from "./check-in";
 import { schoolBounds } from "./report";
 
-export async function sendPickup(lesson: string, vehicle: string) {
+export async function sendPickup(lesson: string, vehicle: string, arrived: boolean) {
   const { sub } = await requireRole("instructor");
   const { start, end } = schoolBounds();
   const db = await getDb();
@@ -26,7 +26,7 @@ export async function sendPickup(lesson: string, vehicle: string) {
   if (!row?.assigned) return false;
   return checkIns.send({
     lesson, student: row.student, name: row.name, instructor: sub,
-    pickup: { vehicleId: vehicle, assigned: row.assigned.toISOString(), label: "Instructor has arrived",
+    pickup: { vehicleId: vehicle, assigned: row.assigned.toISOString(), label: arrived ? "Instructor has arrived" : "Vehicle nearby",
       route: [], model: row.model, registration: row.registration },
-  }, true);
+  }, arrived);
 }
