@@ -9,7 +9,8 @@ import { ymd } from "@/server/scheduling/rules";
 import { getFleetOverview } from "@/features/admin/fleet/queries";
 import { first, Notice, PaperBadge } from "@/features/admin/fleet/ui";
 import { matchesSearch, pick } from "@/features/admin/list";
-import { Empty, FilterChips, SearchForm, Section, Select, StatCard, Table, Toolbar } from "@/features/admin/ui";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, FilterChips, SearchForm, Section, Select, Table, Toolbar } from "@/features/admin/ui";
 import { formatDateTime, formatInr } from "@/lib/format";
 import { requireRole } from "@/server/auth/session";
 
@@ -95,46 +96,60 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
             </section>;
           })}
         </div>
-        <details className="work-more"><summary>Running costs & maintenance · {formatInr(o.monthTotal)} this month</summary>
-        <div className="grid gap-6 lg:grid-cols-3">
-          <StatCard label="Running cost this month" value={formatInr(o.monthTotal)} hint="Fuel + services + repairs" className="self-start" />
-          <Section title={`Due soon (${o.due.length})`}>
-            {o.due.length === 0 ? (
-              <Empty>Nothing due in the next 14 days.</Empty>
-            ) : (
-              <ul className="flex flex-col gap-1.5 rounded-2xl p-3 text-sm ring-1 ring-foreground/10">
-                {o.due.map((d) => (
-                  <li key={`${d.vehicleId}-${d.paper}`} className="flex items-center justify-between gap-2">
-                    <a href={`/admin/vehicles/${d.vehicleId}?back=${back}#papers`} className="hover:underline">
-                      {d.vehicle} · {d.label}
-                    </a>
-                    <PaperBadge date={d.date} today={o.today} />
-                  </li>
+        <div className="grid gap-6 lg:grid-cols-[1fr_1.6fr_1fr]">
+          <Card data-stat="" size="sm">
+            <CardHeader><CardTitle className="text-sm text-muted-foreground">Running cost this month</CardTitle></CardHeader>
+            <CardContent>
+              <div className="text-2xl font-semibold tabular-nums">{formatInr(o.monthTotal)}</div>
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {([["Fuel", "fuel"], ["Services", "service"], ["Repairs", "repair"]] as const).map(([label, key]) => (
+                  <span key={key}>{label} <span className="text-muted-foreground tabular-nums">{formatInr(o.vehicles.reduce((t, v) => t + v.cost[key], 0))}</span></span>
                 ))}
-              </ul>
-            )}
-          </Section>
-          <Section title="Keeps breaking down (180 days)">
-            {o.ranking.length === 0 ? (
-              <Empty>No breakdowns logged.</Empty>
-            ) : (
-              <ol className="flex flex-col gap-1.5 rounded-2xl p-3 text-sm ring-1 ring-foreground/10">
-                {o.ranking.slice(0, 5).map((r, i) => (
-                  <li key={r.vehicleId} className="flex items-center justify-between gap-2">
-                    <Link href={`/admin/vehicles/${r.vehicleId}`} className="hover:underline">
-                      {i + 1}. {r.vehicle}
-                    </Link>
-                    <span className="text-muted-foreground tabular-nums">
-                      {r.count} breakdown{r.count === 1 ? "" : "s"} · {formatInr(r.repairCostInr)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Section>
+              </p>
+            </CardContent>
+          </Card>
+          <Card data-stat="" size="sm">
+            <CardHeader><CardTitle className="text-sm text-muted-foreground">Due soon ({o.due.length})</CardTitle></CardHeader>
+            <CardContent>
+              {o.due.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nothing due in the next 14 days.</p>
+              ) : (
+                <ul className="flex flex-col gap-2 text-sm">
+                  {o.due.map((d) => (
+                    <li key={`${d.vehicleId}-${d.paper}`} className="flex items-center justify-between gap-2">
+                      <a href={`/admin/vehicles/${d.vehicleId}?back=${back}#papers`} className="hover:underline">
+                        {d.vehicle} · {d.label}
+                      </a>
+                      <PaperBadge date={d.date} today={o.today} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+          <Card data-stat="" size="sm">
+            <CardHeader><CardTitle className="text-sm text-muted-foreground">Keeps breaking down (180 days)</CardTitle></CardHeader>
+            <CardContent>
+              {o.ranking.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No breakdowns logged.</p>
+              ) : (
+                <ol className="flex flex-col gap-2 text-sm">
+                  {o.ranking.slice(0, 5).map((r, i) => (
+                    <li key={r.vehicleId} className="flex items-center justify-between gap-2">
+                      <Link href={`/admin/vehicles/${r.vehicleId}`} className="hover:underline">
+                        {i + 1}. {r.vehicle}
+                      </Link>
+                      <span className="text-muted-foreground tabular-nums">
+                        {r.count} breakdown{r.count === 1 ? "" : "s"} · {formatInr(r.repairCostInr)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
-        </details>
         <Section title="Fines">
           <p className="text-xs text-muted-foreground">Add a fine from the vehicle&apos;s own page; it is traced to the lesson that was running.</p>
           {o.fines.length === 0 ? (
