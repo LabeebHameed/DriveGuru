@@ -4,7 +4,7 @@ import { requireRole } from "@/server/auth/session";
 import { ProfileLayout, Metrics } from "@/components/shell/profile";
 import { driverCard } from "@/features/ratings/actions";
 import { DriverCard } from "@/features/ratings/card";
-import { axes, grade, keys } from "@/features/ratings/model";
+import { axes, keys } from "@/features/ratings/model";
 import { getStudentProfile } from "@/features/student/profile";
 import { getStudentDashboard } from "@/features/student/queries";
 
@@ -42,11 +42,11 @@ export default async function Profile() {
             <dt>{axes[key]}</dt>
             <dd>
               <span aria-hidden>{[1,2,3,4,5].map(n => <i key={n} data-filled={ratings[key] >= n}/>)}</span>
-              {grade(ratings[key])}
+              {ratings[key]}/5
             </dd>
           </div>)}</dl>
-          <p className="mt-4 text-xs text-muted-foreground">Grades range from E (lowest) to A (highest).</p>
-        </> : <p className="mt-4 text-sm text-muted-foreground">Your skill grades will appear here after your instructor rates a lesson.</p>}
+          <p className="mt-4 text-xs text-muted-foreground">Scores range from 1 (lowest) to 5 (highest).</p>
+        </> : <p className="mt-4 text-sm text-muted-foreground">Your skill scores will appear here after your instructor rates a lesson.</p>}
       </section>
     </> : <p className="panel">No active course. Contact the school to check your enrolment.</p>}
   </ProfileLayout>;
