@@ -1,0 +1,362 @@
+.login-page {
+  color-scheme: dark;
+  --background: #121212;
+  --foreground: #fafafa;
+  --primary: #f4ffa4;
+  --primary-foreground: #181a10;
+  --muted: #393939;
+  --muted-foreground: #aaa;
+  --input: #424242;
+  --ring: var(--primary);
+  --destructive: #ff9990;
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  min-height: 100svh;
+  padding: 2rem clamp(2rem, 10vw, 14rem) 2rem 2rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+.drive-scene {
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.drive-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 30rem 14rem at top left, rgb(0 0 0 / 85%), transparent),
+    radial-gradient(ellipse 35rem 15rem at bottom left, #080808 10%, rgb(0 0 0 / 60%) 55%, transparent),
+    linear-gradient(to top, rgb(0 0 0 / 45%), transparent 26%);
+}
+
+.drive-art {
+  position: absolute;
+  width: max(100cqw, 150cqh);
+  aspect-ratio: 3 / 2;
+  left: 36%;
+  top: 54%;
+  translate: -36% -54%;
+  transform-origin: 28.3% 54%;
+  transition: scale 1.4s cubic-bezier(.22, 1, .36, 1);
+}
+
+.drive-art svg, .drive-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  /* Leave room for the scene offsets without exposing the edges. */
+  transform-origin: right center;
+  scale: 1.025;
+}
+
+.drive-layer {
+  background-size: cover;
+  opacity: 0;
+  transition: opacity 650ms ease;
+}
+
+.drive-layer[data-active="true"] {
+  opacity: 1;
+}
+
+.drive-lights {
+  opacity: 0;
+  transition: opacity 450ms ease;
+}
+
+.drive-trace {
+  fill: none;
+  stroke: white;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 15 100;
+  stroke-dashoffset: 16;
+}
+
+.drive-trace.approach {
+  animation: follow-route 1.5s ease-out both;
+}
+
+.login-page:has(.login-form:focus-within) .drive-lights {
+  opacity: .85;
+}
+
+.login-page:has(.login-form:focus-within) .drive-art {
+  scale: 1.055;
+}
+
+.login-page:has(input[name="password"]:focus) .departure,
+.login-page:has([aria-busy="true"]) .departure {
+  animation: follow-route 1.3s ease-out both;
+}
+
+@keyframes follow-route {
+  from { stroke-dashoffset: 16 }
+  to { stroke-dashoffset: -100 }
+}
+
+.drive-picker {
+  position: absolute;
+  left: clamp(1.5rem, 4vw, 3.5rem);
+  bottom: 4rem;
+  display: flex;
+  gap: .375rem;
+  width: min(17rem, 100%);
+}
+
+.drive-picker label {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 2.875rem;
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 500;
+  color: #c6c6c6;
+  text-shadow: 0 1px 4px #000;
+  transition: color .2s;
+}
+
+.drive-picker label::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: rgb(255 255 255 / 30%);
+  transition: background-color .25s;
+}
+
+.drive-picker label:is(:hover, :has(:checked)) {
+  color: white;
+}
+
+.drive-picker label:hover::after {
+  background: rgb(255 255 255 / 65%);
+}
+
+.drive-picker label:has(:checked)::after {
+  background: var(--primary);
+}
+
+.drive-picker label:has(:focus-visible) {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+
+.login-brand {
+  position: absolute;
+  top: clamp(1.5rem, 4vw, 3.5rem);
+  left: clamp(1.5rem, 4vw, 3.5rem);
+  gap: .55rem;
+}
+
+.login-brand svg {
+  --foreground: var(--primary);
+  width: 2rem;
+  height: 2rem;
+}
+
+.login-brand span {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -.035em;
+}
+
+.login-panel {
+  width: min(100%, 27rem);
+  padding: 2.5rem;
+  background: rgb(28 28 28 / 86%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 1.5rem;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 35%);
+}
+
+.login-panel h1 {
+  font-size: 2rem;
+  font-weight: 550;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+}
+
+.login-intro {
+  margin-block: .5rem 2rem;
+  font-size: .9375rem;
+  color: #bcbcbc;
+}
+
+.login-form {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.login-form label {
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.login-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: .625rem;
+  color: var(--muted-foreground);
+}
+
+.login-field > svg {
+  position: absolute;
+  left: .9375rem;
+  pointer-events: none;
+}
+
+.login-field svg, .login-submit svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.75;
+}
+
+.login-field input, .login-submit {
+  height: 3rem;
+  font-size: .9375rem;
+}
+
+.login-field input {
+  padding-inline: 2.75rem 1rem;
+  border-radius: .8rem;
+  background: #292929;
+  color: var(--foreground);
+  caret-color: currentColor;
+}
+
+.login-field input[name="password"] {
+  padding-right: 3rem;
+}
+
+.login-field input:focus-visible:not([aria-invalid="true"]) {
+  border-color: var(--input);
+}
+
+.login-toggle {
+  position: absolute;
+  right: 2px;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: .7rem;
+}
+
+.login-submit {
+  margin-top: .625rem;
+  gap: .625rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.login-submit svg {
+  transition: translate .25s ease-out;
+}
+
+.login-submit:enabled:is(:hover, :focus-visible) svg {
+  translate: .25rem 0;
+}
+
+.login-submit:hover {
+  background: #e5f682;
+}
+
+.login-form button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 68rem) {
+  .login-page {
+    padding-right: 5vw;
+  }
+
+  .login-panel {
+    width: min(100%, 24rem);
+    padding: 2rem;
+  }
+}
+
+@media (max-width: 47rem), (max-aspect-ratio: 4/5) {
+  .login-page {
+    grid-template-rows: 1fr auto;
+    justify-items: center;
+    gap: 1rem;
+    padding: clamp(11rem, 34svh, 28rem) 1rem 2rem;
+  }
+
+  .drive-scene {
+    bottom: auto;
+    height: clamp(15rem, 52svh, 42rem);
+  }
+
+  .drive-art {
+    left: 13%;
+    top: 50%;
+    translate: -13% -50%;
+  }
+
+  .drive-scene::after {
+    background: linear-gradient(to bottom, rgb(0 0 0 / 85%), transparent 42% 55%, var(--background) 90%);
+  }
+
+  .drive-picker {
+    position: static;
+    grid-row: 1;
+    align-self: end;
+  }
+
+  .drive-picker label {
+    min-height: 2.75rem;
+    font-size: .8125rem;
+  }
+
+  .login-panel {
+    grid-row: 2;
+    width: min(100%, 26rem);
+    padding: 2rem clamp(1.25rem, 6vw, 2rem);
+  }
+
+  .login-panel h1 { font-size: 1.75rem }
+  .login-intro { margin-bottom: 1.625rem }
+  .login-field input { font-size: 1rem }
+}
+
+@media (max-width: 47rem) and (max-height: 43rem) {
+  .login-page { padding-block: 8rem 1.5rem; gap: .75rem }
+  .login-brand { top: 1rem }
+  .drive-scene { height: max(12rem, 100svh - 23.5rem) }
+  .drive-art { width: max(100cqw, 150cqh, 28rem) }
+  .login-panel { padding-block: 1.25rem }
+  .login-intro { font-size: .875rem; margin-bottom: 1rem }
+  .login-form { gap: 1rem }
+  .login-submit { margin-top: .25rem }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive-art, .drive-layer, .drive-lights, .login-submit svg {
+    transition: none;
+  }
+
+  .login-page:has(.login-form:focus-within) .drive-art {
+    scale: 1;
+  }
+
+  .drive-trace {
+    display: none;
+  }
+}
