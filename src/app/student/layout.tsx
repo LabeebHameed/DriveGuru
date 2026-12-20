@@ -2,7 +2,7 @@ import type { Viewport } from "next";
 import { DriverCard } from "@/features/ratings/card";
 import "./standalone.css";
 import Link from "next/link";
-import { UserRound } from "lucide-react";
+import { ReceiptText, UserRound } from "lucide-react";
 import { isGuardian, requireRole } from "@/server/auth/session";
 import { getActiveCourse } from "@/features/student/queries";
 import { getGuardianName, getStudentProfile } from "@/features/student/profile";
@@ -45,6 +45,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
           <AvatarMenu initials={initials(guardian ?? name)} name={guardian ? `Parent view · ${guardian}` : name}
             detail={guardian ? `Viewing ${name}` : undefined} parent={parent}>
             <Link href="/student/profile"><UserRound size={17}/>My profile</Link>
+            <Link href="/student/billing"><ReceiptText size={17}/>Invoices &amp; payments</Link>
             {course && <DriverCard label="Driving stats"/>}
             <SignOut/>
           </AvatarMenu>

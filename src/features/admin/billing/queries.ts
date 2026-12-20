@@ -1,11 +1,11 @@
 import "server-only";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { invoiceItems, invoices, payments, users } from "@/db/schema";
 import type { InvoiceRow } from "./calc";
 
 /** Every invoice with what's been paid, newest first. */
-export async function listInvoices(): Promise<InvoiceRow[]> {
+export async function listInvoices(studentId?: string): Promise<InvoiceRow[]> {
   const db = await getDb();
   const [invs, pays] = await Promise.all([
     db
@@ -21,8 +21,9 @@ export async function listInvoices(): Promise<InvoiceRow[]> {
       })
       .from(invoices)
       .innerJoin(users, eq(invoices.studentId, users.id))
+      .where(studentId ? eq(invoices.studentId, studentId) : undefined)
       .orderBy(desc(invoices.issuedAt)),
-    db.select({ invoiceId: payments.invoiceId, amountInr: payments.amountInr, method: payments.method }).from(payments),
+    db.select({ invoiceId: payments.invoiceId, amountInr: payments.amountInr, method: payments.method }).from(payments).where(studentId ? eq(payments.studentId, studentId) : undefined),
   ]);
   const paid = new Map<string, { sum: number; methods: Set<string> }>();
   for (const p of pays) {
@@ -43,9 +44,9 @@ export async function listStudents() {
   return db.select({ id: users.id, name: users.name }).from(users).where(eq(users.role, "student")).orderBy(asc(users.name));
 }
 
-export async function getInvoiceDetail(id: string) {
+export async function getInvoiceDetail(id: string, studentId: string) {
   const db = await getDb();
-  const [inv] = await db.select().from(invoices).where(eq(invoices.id, id));
+  const [inv] = await db.select().from(invoices).where(and(eq(invoices.id, id), eq(invoices.studentId, studentId)));
   if (!inv) return null;
   const [[student], items, pays] = await Promise.all([
     db.select().from(users).where(eq(users.id, inv.studentId)),

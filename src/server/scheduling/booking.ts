@@ -164,7 +164,10 @@ export async function bookLesson(input: BookInput): Promise<LessonResult> {
       pickupLng: enrollment.pickupLng,
       priceInr: decision?.priceInr ?? null,
     })
+    .onConflictDoNothing()
     .returning();
+
+  if (!lesson) return fail("That slot was just taken. Pick another time.");
 
   let invoiceId: string | undefined;
   if (decision?.invoiceCategory) {
@@ -282,8 +285,15 @@ export async function moveLesson(lessonId: string, startsAt: Date, instructorId?
   const [updated] = await db
     .update(lessons)
     .set({ startsAt, instructorId: nextInstructor, vehicleId: nextVehicle, routeId: nextRoute, reminderSentAt: null })
-    .where(eq(lessons.id, lesson.id))
-    .returning();
+    .where(and(eq(lessons.id, lesson.id), eq(lessons.status, "scheduled"), eq(lessons.startsAt, lesson.startsAt)))
+    .returning()
+    .catch((error: unknown) => {
+      // PostgreSQL exclusion violation if another request just reserved the car or instructor.
+      const cause = error instanceof Error ? error.cause : undefined;
+      if ([cause, error].some(e => typeof e === "object" && e !== null && "code" in e && e.code === "23P01")) return [];
+      throw error;
+    });
+  if (!updated) return fail("The lesson or slot just changed. Refresh and pick another time.");
   // Leaving a planned route closes the gap it left (staying on the same route keeps the other turns where they are).
   if (lesson.routeId && lesson.routeId !== nextRoute) await closeGap(lesson.routeId, lesson);
   await tell(updated!, row.studentId, { kind: "lesson_moved", title: "Lesson moved", body: `Your lesson is now on ${formatDateTime(startsAt)}.` });

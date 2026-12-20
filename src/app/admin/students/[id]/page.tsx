@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminShell } from "@/components/shell/admin-shell";
+import { InvoiceForm } from "@/features/admin/billing/invoice-form";
 import { METHODS, METHOD_LABEL } from "@/features/admin/billing/labels";
 import { recordLearnerPayment } from "@/features/admin/billing/actions";
 import { SOURCE_LABELS } from "@/features/admin/enquiries/logic";
@@ -434,6 +435,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                 </span>
               </div>
               <div className="flex items-center gap-1">
+                <Modal title="New invoice" trigger="New invoice" triggerSize="xs" className="max-w-3xl">
+                  <InvoiceForm studentId={student.id} />
+                </Modal>
                 <Modal title="Invoices" trigger="View invoices" triggerSize="xs" triggerVariant="ghost">
                   {d.invoices.length ? (
                     <ul className="flex flex-col divide-y text-sm">

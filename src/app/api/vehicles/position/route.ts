@@ -6,6 +6,8 @@ import { dateInput, readJson } from "../../_lib/http";
 export const dynamic = "force-dynamic";
 
 const body = z.object({
+  vehicleId: z.uuid().optional(),
+  assigned: dateInput.optional(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   speedKmh: z.number().min(0).max(400).optional(),

@@ -1,9 +1,16 @@
+import { istAt } from "@/server/scheduling/rules";
+import { eq } from "drizzle-orm";
+import { openAssignmentOfInstructor, recordPosition } from "@/server/routing/fleet";
+import { signVehicleQr, vehicleQrPath } from "@/server/routing/qr";
+import { env } from "@/server/env";
 import { decide } from "./reports";
 import { reports } from "@/db/schema";
 import { expect, test, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { vehicles, users, courses, enrollments, lessons } from "@/db/schema";
 import { operate, fleetFor } from "./store";
+
+vi.mock("server-only", () => ({}));
 
 test("vehicle ownership, capacity, approval, maintenance and replacement", async () => {
   vi.stubEnv("DATABASE_URL", "");
@@ -33,13 +40,18 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   const [course] = await db.insert(courses).values({name:"car",vehicleType:"car",priceInr:1,lessonMinutes:45,lessonCount:20}).returning();
   for (const studentId of [s,t]) {
     const [e] = await db.insert(enrollments).values({courseId:course!.id,studentId}).returning();
-    const [lesson] = await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:new Date(),durationMinutes:course!.lessonMinutes}).returning();
+    const [lesson] = await db.insert(lessons).values({enrollmentId:e!.id,instructorId:owner,startsAt:istAt(new Date(),7,studentId===s?0:45),durationMinutes:course!.lessonMinutes}).returning();
     bookings.set(studentId,lesson!.id);
   }
   expect(await operate("student",s,"scan",qr,since,bookings.get(t),car!.id)).toBeTruthy();
   expect(await operate("student",s,"scan",qr,since,bookings.get(s),car2!.id)).toBeTruthy();
   expect(await scan(s,"driveguru:vehicle:"+car2!.qr)).toContain("Wrong vehicle");
-  expect(await scan(s)).toBe("");
+  const sticker = "https://school.test" + vehicleQrPath(car!.id, signVehicleQr(car!.id, car!.qrSecret, env.sessionSecret));
+  expect(await scan(s, sticker + "x")).toBeTruthy();
+  expect(await scan(s, sticker)).toBe("");
+  expect((await openAssignmentOfInstructor(owner))?.vehicleId).toBe(car!.id);
+  expect(await recordPosition(owner,{vehicleId:car!.id, assigned:new Date(since!), lat:10.2, lng:76.2})).toEqual({ok:true});
+  expect(await recordPosition(owner,{vehicleId:car2!.id, lat:10.2, lng:76.2})).toMatchObject({status:409});
   expect((await fleetFor(owner)).riders[0]?.minutes).toBe(45);
   expect(await scan(s)).toBeTruthy();
   const id = (await fleetFor(owner)).riders[0]!.id;
@@ -52,18 +64,22 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   expect(await act("drop",id)).toBeTruthy();
   expect(await act("finish",id)).toBe("");
   expect(await act("drop",id)).toBe("");
+  const [done] = await db.select().from(lessons).where(eq(lessons.id,id));
+  expect(done).toMatchObject({ vehicleId:car!.id, status:"completed", stopStatus:"done", driveStartedAt:expect.any(Date), driveEndedAt:expect.any(Date) });
   const [report] = await db.insert(reports).values({vehicle:car!.id,author:owner,kind:"Maintenance expense",note:"Brakes",bill:"Pending",repair:"Pending"}).returning();
   expect(await decide(report!.id,"bill",true)).toBe("");
   expect(await decide(report!.id,"bill",false)).toBeTruthy();
   expect(await decide(report!.id,"repair",true)).toBeTruthy();
   expect(await act("cancel")).toBe("");
+  expect(await openAssignmentOfInstructor(owner)).toBeNull();
   expect(await decide(report!.id,"repair",true)).toBe("");
   expect(await scan(t)).toBeTruthy();
   expect(await scan(b)).toBeTruthy();
   expect(await operate("admin",admin,"clear",car!.id)).toBe("");
-  expect(await scan(b)).toBe("");
+  expect(await scan(b, sticker)).toBe("");
   expect(await operate("admin",admin,"release",car!.id,(await fleetFor(b)).cars[0]!.since)).toBe("");
   expect(await operate("admin",admin,"rotate",car!.id)).toBe("");
   expect(await scan(a)).toBeTruthy();
+  expect(await scan(a, sticker)).toBeTruthy();
   vi.unstubAllEnvs();
 },30000);

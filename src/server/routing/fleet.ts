@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { enrollments, lessons, routes, users, vehicleAssignments, vehiclePositions, vehicles } from "@/db/schema";
+import { enrollments, lessons, pickups, routes, users, vehicleAssignments, vehiclePositions, vehicles } from "@/db/schema";
 import { dueItems } from "@/features/admin/fleet/papers";
 import { formatTime } from "@/lib/format";
 import { env } from "@/server/env";
@@ -67,6 +67,7 @@ export async function checkoutVehicle(input: { instructorId: string; vehicleId: 
     return fail(409, `${vehicle.name} is ${vehicle.status === "breakdown" ? "broken down" : "retired"} and cannot be taken out.`);
   }
 
+  if (vehicle.status === "in_service") return fail(409, "Vehicle in repair.");
   const date = ymd(now);
   const route = await findRoute(vehicle.id, date, shiftOf(now));
 
@@ -104,10 +105,16 @@ export async function checkoutVehicle(input: { instructorId: string; vehicleId: 
 
   let assignment: Assignment | undefined;
   try {
-    [assignment] = await db
-      .insert(vehicleAssignments)
-      .values({ vehicleId: vehicle.id, instructorId: input.instructorId, startedAt: now, startOdometerKm: input.odometerKm ?? vehicle.odometerKm })
-      .returning();
+    assignment = await db.transaction(async tx => {
+      const [claimed] = await tx.update(vehicles).set({ instructor: input.instructorId, assigned: now })
+        .where(and(eq(vehicles.id, vehicle.id), isNull(vehicles.instructor), eq(vehicles.status, "available"), eq(vehicles.qrSecret, vehicle.qrSecret)))
+        .returning({ id: vehicles.id });
+      if (!claimed) return undefined;
+      const [row] = await tx.insert(vehicleAssignments)
+        .values({ vehicleId: vehicle.id, instructorId: input.instructorId, startedAt: now, startOdometerKm: input.odometerKm ?? vehicle.odometerKm })
+        .returning();
+      return row;
+    });
   } catch {
     // The one-open-row-per-car / per-instructor indexes caught a simultaneous checkout.
     return fail(409, "That car or your account was just checked out somewhere else.");
@@ -149,11 +156,18 @@ export async function checkinVehicle(input: { instructorId: string; odometerKm?:
   if (input.odometerKm !== undefined && open.startOdometerKm !== null && input.odometerKm < open.startOdometerKm) {
     return fail(400, `The odometer cannot be below the start reading (${open.startOdometerKm} km).`);
   }
-  const [assignment] = await db
-    .update(vehicleAssignments)
-    .set({ endedAt: input.now ?? new Date(), endOdometerKm: input.odometerKm ?? null })
-    .where(and(eq(vehicleAssignments.id, open.id), isNull(vehicleAssignments.endedAt)))
-    .returning();
+  const assignment = await db.transaction(async tx => {
+    await tx.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.id, open.vehicleId)).for("update");
+    const [rider] = await tx.select({ id: pickups.lesson }).from(pickups).where(eq(pickups.vehicle, open.vehicleId)).limit(1);
+    if (rider) return null;
+    const [closed] = await tx.update(vehicleAssignments)
+      .set({ endedAt: input.now ?? new Date(), endOdometerKm: input.odometerKm ?? null })
+      .where(and(eq(vehicleAssignments.id, open.id), isNull(vehicleAssignments.endedAt)))
+      .returning();
+    if (closed) await tx.update(vehicles).set({ instructor: null, assigned: null }).where(eq(vehicles.id, open.vehicleId));
+    return closed;
+  });
+  if (assignment === null) return fail(409, "Resolve all pickups and drop off riders first.");
   if (!assignment) return fail(409, "You have no car checked out.");
   if (input.odometerKm !== undefined) {
     const [v] = await db.select({ odometerKm: vehicles.odometerKm }).from(vehicles).where(eq(vehicles.id, open.vehicleId));
@@ -162,13 +176,16 @@ export async function checkinVehicle(input: { instructorId: string; odometerKm?:
   return { ok: true, assignment };
 }
 
-export type PositionInput = { lat: number; lng: number; speedKmh?: number; heading?: number; accuracyM?: number; recordedAt?: Date };
+export type PositionInput = { vehicleId?: string; assigned?: Date; lat: number; lng: number; speedKmh?: number; heading?: number; accuracyM?: number; recordedAt?: Date };
 
 /** Store a GPS fix against the instructor's open assignment. */
 export async function recordPosition(instructorId: string, p: PositionInput, now = new Date()): Promise<{ ok: true } | Failure> {
   const open = await openAssignmentOfInstructor(instructorId);
   if (!open) return fail(409, "No car is checked out. Scan the car QR first.");
   const db = await getDb();
+  if ((p.vehicleId && p.vehicleId !== open.vehicleId) || (p.assigned && p.assigned.getTime() !== open.startedAt.getTime())) {
+    return fail(409, "Vehicle assignment changed.");
+  }
   // A phone clock running ahead must not put fixes in the future.
   const recordedAt = p.recordedAt && p.recordedAt <= now ? p.recordedAt : now;
   await db.insert(vehiclePositions).values({
@@ -318,7 +335,7 @@ export async function dropLesson(input: { instructorId: string; lessonId: string
 /** New random secret: every printed sticker for the car stops working. */
 export async function rotateQrSecret(vehicleId: string) {
   const db = await getDb();
-  await db.update(vehicles).set({ qrSecret: newQrSecret() }).where(eq(vehicles.id, vehicleId));
+  await db.update(vehicles).set({ qrSecret: newQrSecret(), qr: crypto.randomUUID() }).where(eq(vehicles.id, vehicleId));
 }
 
 /** Every open assignment with its latest position, recent trail and the stop it is on. */

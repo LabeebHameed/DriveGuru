@@ -19,6 +19,8 @@ test("a stale login cannot bounce between the instructor page and login", async 
   expect(await getSession()).toBeNull();
   mocks.lookup.mockResolvedValue([{ role: "student" }]);
   expect(await getSession()).toBeNull();
-  mocks.lookup.mockResolvedValue([{ role: "instructor" }]);
+  mocks.lookup.mockResolvedValue([{ role: "instructor", active: false }]);
+  expect(await getSession()).toBeNull();
+  mocks.lookup.mockResolvedValue([{ role: "instructor", active: true }]);
   expect(await requireRole("instructor")).toEqual(session);
 });

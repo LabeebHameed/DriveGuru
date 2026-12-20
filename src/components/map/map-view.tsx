@@ -24,6 +24,7 @@ export type MapMarker = {
   heading?: number;
   title?: string;
   draggable?: boolean;
+  onSelect?: () => void;
 };
 
 export type MapLine = { id: string; coordinates: [number, number][]; color?: string; width?: number; dashed?: boolean; opacity?: number };
@@ -239,6 +240,21 @@ export function MapView({ markers = [], lines = [], serviceArea = false, onClick
             ? new maplibre.Marker({ color: mk.color ?? "#9a2f27", draggable: !!mk.draggable })
             : new maplibre.Marker({ element: markerElement(mk), draggable: !!mk.draggable });
         marker.setLngLat([mk.lng, mk.lat]).addTo(m);
+        if (mk.onSelect) {
+          const el = marker.getElement();
+          el.tabIndex = 0;
+          el.setAttribute("role", "button");
+          el.setAttribute("aria-label", mk.title ?? mk.id);
+          el.style.pointerEvents = "auto";
+          el.style.cursor = "pointer";
+          el.onclick = mk.onSelect;
+          el.onkeydown = (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              mk.onSelect?.();
+            }
+          };
+        }
         if (mk.draggable) marker.on("dragend", () => handlers.current.onMarkerDrag?.(mk.id, { lat: marker.getLngLat().lat, lng: marker.getLngLat().lng }));
         return marker;
       });

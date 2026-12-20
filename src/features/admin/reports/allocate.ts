@@ -1,3 +1,4 @@
+import { ymd } from "@/server/scheduling/rules";
 import type { Category } from "@/features/admin/billing/labels";
 
 export type AllocItem = { category: Category; amountInr: number; gstApplicable: boolean };
@@ -25,24 +26,24 @@ export function allocatePayment(paymentInr: number, items: AllocItem[], gstRateP
 const REACHED_TEST = new Set(["test_passed", "dl_issued", "test_failed"]);
 const PASSED = new Set(["test_passed", "dl_issued"]);
 
-export type PassRateCase = { stage: string; attempts: number; testDate?: string | null; updatedAt?: Date | string | null };
+export type PassRateCase = { firstTestOn?: string | null; stage: string; attempts: number; testDate?: string | null; updatedAt?: Date | string | null };
 
 /** YYYY-MM-DD (local time) the learner's test result counts for: the test date, else when the result was recorded. */
-export function testTakenOn(c: Pick<PassRateCase, "testDate" | "updatedAt">): string | null {
+export function testTakenOn(c: Pick<PassRateCase, "firstTestOn" | "testDate" | "updatedAt">): string | null {
+  if (c.firstTestOn) return c.firstTestOn;
   if (c.testDate) return c.testDate;
   if (!c.updatedAt) return null;
-  const d = new Date(c.updatedAt);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return ymd(new Date(c.updatedAt));
 }
 
 /**
  * First-try pass rate: passed with at most one attempt, over everyone who has taken the test.
  * With `period` ([start, end) as YYYY-MM-DD) only tests taken in that period count; without it, all time.
- * A failed test clears the test date, so those count on the day the result was recorded.
+ * Retain the first attempt across rebooking. Older records fall back to their last known result.
  */
 export function firstTryPassRate(cases: PassRateCase[], period?: { start: string; end: string }) {
   const took = cases.filter((c) => {
-    if (!REACHED_TEST.has(c.stage)) return false;
+    if (!c.firstTestOn && !REACHED_TEST.has(c.stage)) return false;
     if (!period) return true;
     const on = testTakenOn(c);
     return on !== null && on >= period.start && on < period.end;

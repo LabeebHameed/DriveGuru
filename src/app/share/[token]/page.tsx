@@ -1,6 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { reportShares } from "@/db/schema";
+import { PrintButton } from "@/features/admin/billing/print-button";
 import { getMetrics } from "@/features/admin/reports/metrics";
 import { isRange } from "@/features/admin/reports/range";
 import { ReportView } from "@/features/admin/reports/report-view";
@@ -26,13 +27,14 @@ export default async function SharedReportPage({ params }: { params: Promise<{ t
     );
   }
 
-  const m = await getMetrics(share.range);
+  const m = share.snapshot ?? await getMetrics(share.range, share.createdAt);
   return (
     <div className="min-h-svh">
       <header className="border-b bg-card px-6 py-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-base font-semibold">FirstGear Driving School</h1>
-          <p className="text-sm text-muted-foreground">Owner report: {m.label}. Read-only; link expires {share.expiresAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}.</p>
+          <p className="text-sm text-muted-foreground">{m.label} · {share.snapshot ? "Snapshot" : "Read-only"} · Expires {share.expiresAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}.</p>
+          <PrintButton label="Print / PDF" />
         </div>
       </header>
       <main className="mx-auto max-w-7xl p-6">

@@ -163,13 +163,13 @@ describe("rerouteVehicle: a scooter stops running", () => {
     await mkVehicle("S1", { type: "two_wheeler", odometerKm: 100 });
     await mkVehicle("S2", { type: "two_wheeler", odometerKm: 200 });
     await mkVehicle("Sx", { type: "two_wheeler", odometerKm: 1, insuranceExpiresOn: "2026-01-01" });
-    const cls = (learner: string, h: number, m: number, scooter: string) =>
-      mkLesson(learner, at(26, h, m), { vehicleId: ids[scooter]!, durationMinutes: 30, pickupLat: null, pickupLng: null, instructorId: ids.dawn! }, "two_wheeler");
+    const cls = (learner: string, h: number, m: number, scooter: string, instructorId = ids.dawn!) =>
+      mkLesson(learner, at(26, h, m), { vehicleId: ids[scooter]!, durationMinutes: 30, pickupLat: null, pickupLng: null, instructorId }, "two_wheeler");
     await cls("sc1", 9, 0, "S1");
     await cls("sc2", 9, 30, "S1");
     await cls("sc3", 10, 0, "S1");
     // S2 is busy at 10:00, so the third class has nowhere to go.
-    await cls("scBusy", 10, 0, "S2");
+    await cls("scBusy", 10, 0, "S2", ids.meera!);
     await db.update(schema.vehicles).set({ status: "breakdown" }).where(eq(schema.vehicles.id, ids.S1!));
     const res = await reroute.rerouteVehicle(ids.S1!, at(26, 5));
     expect(res).toMatchObject({ routesMoved: 0, lessonsMoved: 2, needsRebooking: 1 });

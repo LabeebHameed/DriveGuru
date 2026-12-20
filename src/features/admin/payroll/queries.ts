@@ -5,8 +5,7 @@ import { instructorPayouts, lessons, users } from "@/db/schema";
 import { minutesTaught, payoutAmount } from "./calc";
 
 const parseYmd = (s: string) => {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y!, m! - 1, d!);
+  return new Date(s + "T00:00:00+05:30");
 };
 
 /** Minutes taught and pay per instructor for [from, to] (inclusive local dates). */
@@ -14,7 +13,7 @@ export async function getPayrollRows(from: string, to: string) {
   const db = await getDb();
   const start = parseYmd(from);
   const end = parseYmd(to);
-  end.setDate(end.getDate() + 1);
+  end.setUTCDate(end.getUTCDate() + 1);
 
   const instructors = await db
     .select({ id: users.id, name: users.name, hourlyRateInr: users.hourlyRateInr })

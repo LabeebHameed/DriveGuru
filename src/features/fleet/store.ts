@@ -1,8 +1,11 @@
 import { schoolBounds } from "@/features/student/report";
-import { and, asc, eq, gte, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { vehicles as v, pickups as p, lessons as l, courses, enrollments, users } from "@/db/schema";
+import { vehicles as v, pickups as p, lessons as l, vehicleAssignments, courses, enrollments, users } from "@/db/schema";
+import { env } from "@/server/env";
+import { newQrSecret, signVehicleQr, verifyVehicleQr } from "@/server/routing/qr";
+import { checkoutVehicle } from "@/server/routing/fleet";
 import type { Role } from "@/server/auth/roles";
 
 export async function fleetFor(sub: string) {
@@ -21,12 +24,24 @@ export type Command = "scan"|"cancel"|"release"|"rotate"|"clear"|"confirm"|"reje
 
 export async function operate(role:Role, sub:string, action:Command, id:string, since?:string, lesson?:string, expectedVehicle?:string) {
   const scan = action==="scan";
-  const token = scan ? id.match(/^driveguru:vehicle:([0-9a-f-]{36})$/i)?.[1] : id;
+  // Accept the office's signed sticker and the original mobile fleet stickers.
+  const signed = scan && id.match(/^(?:https?:\/\/[^/]+)?\/scan\/v\/([0-9a-f-]{36})\?s=([\w-]{16})$/i);
+  const legacy = scan && !signed;
+  const token = signed ? signed[1] : scan ? id.match(/^driveguru:vehicle:([0-9a-f-]{36})$/i)?.[1] : id;
   if (!token || !z.uuid().safeParse(token).success) return "Invalid vehicle QR.";
   const db = await getDb();
+  const lookup = eq(legacy ? v.qr : v.id, token);
+  if (scan && role === "instructor") {
+    const [car] = await db.select().from(v).where(lookup);
+    if (!car || car.status === "retired") return "Vehicle unavailable or QR replaced.";
+    const sig = signed ? signed[2]! : signVehicleQr(car.id, car.qrSecret, env.sessionSecret);
+    if (car.status === "breakdown") return "Vehicle broken down.";
+    const result = await checkoutVehicle({ instructorId: sub, vehicleId: car.id, sig });
+    return result.ok ? "" : result.error;
+  }
   return db.transaction(async tx => {
-    const [car] = await tx.select().from(v).where(eq(scan ? v.qr : v.id,token)).for("update");
-    if (!car || car.status==="retired") return "Vehicle unavailable or QR replaced.";
+    const [car] = await tx.select().from(v).where(lookup).for("update");
+    if (!car || car.status==="retired" || (signed && !verifyVehicleQr(car.id, car.qrSecret, signed[2]!, env.sessionSecret))) return "Vehicle unavailable or QR replaced.";
     const key = eq(v.id,car.id);
     const repair = car.status==="in_service";
     const riders = await tx.select().from(p).where(eq(p.vehicle,car.id));
@@ -34,13 +49,6 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
     if (scan) {
       if (car.status === "breakdown") return "Vehicle broken down.";
       if (repair) return "Vehicle in repair.";
-      if (role==="instructor") {
-        if (car.instructor) return "Vehicle already assigned.";
-        const [owned] = await tx.select().from(v).where(eq(v.instructor,sub));
-        if (owned) return "Cancel your current assignment first.";
-        await tx.update(v).set({instructor:sub,assigned:new Date()}).where(key);
-        return "";
-      }
       if (expectedVehicle !== car.id) return "Wrong vehicle. Check the registration and scan the assigned vehicle.";
       if (role!=="student" || !car.instructor) return "No active instructor for this vehicle.";
       if (!lesson || !since || since !== car.assigned?.toISOString()) return "Vehicle assignment changed.";
@@ -57,7 +65,7 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
       return added.length ? "" : "Already checked in or awaiting approval.";
     }
     if (role==="admin" && action==="rotate") {
-      await tx.update(v).set({qr:crypto.randomUUID()}).where(key);
+      await tx.update(v).set({qr:crypto.randomUUID(), qrSecret:newQrSecret()}).where(key);
       return "";
     }
     if (since!==car.assigned?.toISOString()) return "Assignment changed. Refresh and try again.";
@@ -70,6 +78,8 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
     if (override || action==="cancel") {
       if (!override && onboard) return "End driving and drop off all students first.";
       await tx.delete(p).where(eq(p.vehicle,car.id));
+      await tx.update(vehicleAssignments).set({endedAt:new Date()})
+        .where(and(eq(vehicleAssignments.vehicleId,car.id),isNull(vehicleAssignments.endedAt)));
       await tx.update(v).set({instructor:null,assigned:null}).where(key);
       return "";
     }
@@ -78,6 +88,10 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
     if (!rider || repair) return "Check-in no longer available.";
     const match = eq(p.lesson,rider.lesson);
     if ((action==="reject" && !rider.confirmed) || (action==="drop" && rider.confirmed && (!rider.driving || rider.finished))) {
+      if (action === "drop") {
+        await tx.update(l).set(rider.finished ? { stopStatus: "done", droppedAt: new Date() }
+          : { stopStatus: "pending", boardedAt: null }).where(eq(l.id, rider.lesson));
+      }
       await tx.delete(p).where(match);
       return "";
     }
@@ -85,13 +99,18 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
     if (!booking) return "Lesson no longer scheduled.";
     if (action==="confirm" && !rider.confirmed) {
       if (onboard>=car.capacity) return "No seats available.";
-      await tx.update(p).set({confirmed:new Date()}).where(match);
+      const confirmed = new Date();
+      await tx.update(p).set({confirmed}).where(match);
+      await tx.update(l).set({vehicleId:car.id, stopStatus:"boarded", boardedAt:confirmed}).where(eq(l.id, rider.lesson));
     } else if (action==="start" && rider.confirmed && !rider.driving) {
       if (riders.some(r=>r.driving && !r.finished)) return "Another student is driving.";
-      await tx.update(p).set({driving:new Date()}).where(match);
+      const driving = new Date();
+      await tx.update(p).set({driving}).where(match);
+      await tx.update(l).set({stopStatus:"driving", driveStartedAt:driving}).where(eq(l.id, rider.lesson));
     } else if (action==="finish" && rider.driving && !rider.finished) {
-      await tx.update(p).set({finished:new Date()}).where(match);
-      await tx.update(l).set({status:"completed"}).where(eq(l.id,rider.lesson));
+      const finished = new Date();
+      await tx.update(p).set({finished}).where(match);
+      await tx.update(l).set({status:"completed", stopStatus:"driven", driveStartedAt:rider.driving, driveEndedAt:finished}).where(eq(l.id,rider.lesson));
     } else return "Action unavailable.";
     return "";
   });

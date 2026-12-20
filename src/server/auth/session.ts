@@ -31,8 +31,8 @@ export const getSession = cache(async (): Promise<SessionPayload | null> => {
   if (!session) return null;
   // A signed cookie may outlive its account or a change of demo database.
   const db = await getDb();
-  const [account] = await db.select({ role: users.role }).from(users).where(eq(users.id, session.sub));
-  return account?.role === session.role ? session : null;
+  const [account] = await db.select({ role: users.role, active: users.active }).from(users).where(eq(users.id, session.sub));
+  return account?.active && account.role === session.role ? session : null;
 });
 
 /** Page guard: signed-out users go to /login, other roles to their own home. Returns the session. */

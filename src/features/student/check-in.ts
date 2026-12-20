@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
-
+import { and, eq, gt, lte, ne, or, sql } from "drizzle-orm";
+import { getDb, type Db } from "@/db/client";
+import { pickupPrompts as prompts } from "@/db/schema";
 
 export type Pickup = {
   vehicleId: string;
@@ -11,57 +12,53 @@ export type Pickup = {
   registration: string;
 };
 
-type Request = {
-  id: string;
-  lesson: string;
-  instructor: string;
-  student: string;
-  name: string;
-  pickup: Pickup;
-  expires: number;
-  phase: "waiting" | "prompt" | "declined" | "ready";
+type Prompt = typeof prompts.$inferSelect;
+type Invitation = Pick<Prompt, "student" | "lesson" | "instructor" | "name" | "pickup">;
+const minute = 60_000;
+const toClient = (row?: Prompt) => row && { ...row, expires: row.expires.getTime() };
+
+export const checkIns = {
+  async clear(student: string, id: string) {
+    const db = await getDb();
+    await db.delete(prompts).where(and(eq(prompts.student, student), eq(prompts.id, id)));
+  },
+
+  async current(student: string, client?: Pick<Db, "select">) {
+    const db = client ?? await getDb();
+    const [row] = await db.select().from(prompts)
+      .where(and(eq(prompts.student, student), gt(prompts.expires, new Date())));
+    return toClient(row);
+  },
+
+  async send(input: Invitation, arrived: boolean) {
+    const db = await getDb();
+    const now = new Date();
+    const values = {
+      ...input, phase: arrived ? "prompt" as const : "waiting" as const,
+      expires: new Date(now.getTime() + (arrived ? 5 : 10) * minute),
+    };
+    // A delayed nearby ping must never downgrade an arrival or reset an accepted scan.
+    const [created] = await db.insert(prompts).values(values).onConflictDoUpdate({
+      target: prompts.student,
+      set: { ...values, id: sql`excluded.id` },
+      setWhere: or(
+        lte(prompts.expires, now), eq(prompts.phase, "declined"),
+        arrived ? eq(prompts.phase, "waiting") : undefined,
+        ne(prompts.lesson, input.lesson), ne(prompts.instructor, input.instructor),
+        sql`${prompts.pickup}->>'assigned' <> ${input.pickup.assigned}`,
+        sql`${prompts.pickup}->>'vehicleId' <> ${input.pickup.vehicleId}`,
+      ),
+    }).returning({ id: prompts.id });
+    return !!created;
+  },
+
+  async answer(student: string, id: string, yes: boolean) {
+    const db = await getDb();
+    const now = new Date();
+    const [row] = await db.update(prompts)
+      .set(yes ? { phase: "ready", expires: new Date(now.getTime() + 5 * minute) } : { phase: "declined" })
+      .where(and(eq(prompts.student, student), eq(prompts.id, id), eq(prompts.phase, "prompt"), gt(prompts.expires, now)))
+      .returning();
+    return toClient(row);
+  },
 };
-
-export class CheckIns {
-  private records = new Map<string, Request>();
-
-  clear(student: string, id: string) {
-    if (this.current(student)?.id === id) this.records.delete(student);
-  }
-
-  current(student: string) {
-    for (const [key, record] of this.records) {
-      if (record.expires <= Date.now()) this.records.delete(key);
-    }
-    return this.records.get(student);
-  }
-
-  send(input: Pick<Request, "lesson" | "student" | "instructor" | "name" | "pickup">, arrived: boolean) {
-    const previous = this.current(input.student);
-    if (previous && previous.pickup.assigned === input.pickup.assigned &&
-        previous.pickup.vehicleId === input.pickup.vehicleId &&
-        (previous.phase !== "declined" && !(arrived && previous.phase === "waiting"))) return false;
-    this.records.set(input.student, {
-      ...input, id: randomUUID(), phase: arrived ? "prompt" : "waiting",
-      expires: Date.now() + (arrived ? 5 : 10) * 60_000,
-    });
-    return true;
-  }
-
-  answer(student: string, id: string, yes: boolean) {
-    const record = this.current(student);
-    if (!record || record.id !== id || record.phase !== "prompt") return false;
-    if (!yes) {
-      record.phase = "declined";
-      return true;
-    }
-    record.phase = "ready";
-    record.expires = Date.now() + 5 * 60_000;
-    return true;
-  }
-
-}
-
-// Local development only. Shared deployments need a transactional store.
-const runtime = globalThis as typeof globalThis & { vehicleCheckIns?: CheckIns };
-export const checkIns = runtime.vehicleCheckIns ??= new CheckIns();

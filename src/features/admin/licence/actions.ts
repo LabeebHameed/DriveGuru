@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { courses, enrollments, licenceCases, users } from "@/db/schema";
 import { getSession } from "@/server/auth/session";
+import { ymd } from "@/server/scheduling/rules";
 import { learnerLicenceDates } from "@/server/licence/dates";
 import { notify } from "@/server/notify";
 import { nextCourseOffer, validateTestDate } from "./stages";
@@ -25,7 +26,7 @@ function back(studentId: string | null, params: Record<string, string | number>)
   redirect(`${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}${studentId ? "#licence" : ""}`);
 }
 
-const ymdStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const ymdStr = z.iso.date();
 const uuid = z.string().uuid();
 const raw = (f: FormData) => Object.fromEntries([...f.entries()].map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
 const sid = (f: FormData) => String(f.get("studentId") ?? "");
@@ -97,6 +98,7 @@ export async function recordTestResult(formData: FormData) {
   if (c.stage !== "test_booked") back(p.data.studentId, { error: "Book a test date before recording a result." });
   const db = await getDb();
 
+  const firstTestOn = c.attempts === 0 ? c.testDate ?? ymd(new Date()) : c.firstTestOn;
   if (p.data.result === "pass") {
     const [course] = await db
       .select({ name: courses.name })
@@ -106,7 +108,7 @@ export async function recordTestResult(formData: FormData) {
       .orderBy(desc(enrollments.createdAt))
       .limit(1);
     const offer = nextCourseOffer(course?.name);
-    await db.update(licenceCases).set({ stage: "test_passed", attempts: c.attempts + 1, updatedAt: new Date() }).where(eq(licenceCases.id, c.id));
+    await db.update(licenceCases).set({ stage: "test_passed", firstTestOn, attempts: c.attempts + 1, updatedAt: new Date() }).where(eq(licenceCases.id, c.id));
     await notify(p.data.studentId, {
       kind: "review_request",
       title: "Congratulations on passing your driving test!",
@@ -120,7 +122,7 @@ export async function recordTestResult(formData: FormData) {
       href: "/student",
     });
   } else {
-    await db.update(licenceCases).set({ stage: "test_failed", attempts: c.attempts + 1, testDate: null, updatedAt: new Date() }).where(eq(licenceCases.id, c.id));
+    await db.update(licenceCases).set({ stage: "test_failed", firstTestOn, attempts: c.attempts + 1, testDate: null, updatedAt: new Date() }).where(eq(licenceCases.id, c.id));
     await notify(p.data.studentId, {
       kind: "general",
       title: "Do not worry, you can retake the test",
@@ -153,7 +155,11 @@ export async function sendExpiryAlerts(formData?: FormData) {
   let sent = 0;
   for (const r of alerts.expiring) {
     const when = r.days < 0 ? `expired ${-r.days} day(s) ago` : r.days === 0 ? "expires today" : `expires in ${r.days} day(s)`;
-    await notify([r.studentId, ...admins], {
+    await notify(r.studentId, {
+      kind: "licence_expiry", title: `Your learner’s licence ${when}`,
+      body: `Contact the office about your test window. Expiry date ${r.llExpiresOn}.`, href: "/student/tests",
+    });
+    await notify(admins, {
       kind: "licence_expiry",
       title: `${r.name}: learner's licence ${when}`,
       body: `The learner's licence expiry date is ${r.llExpiresOn}. The RTO test has to be taken before it lapses.`,

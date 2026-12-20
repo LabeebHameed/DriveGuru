@@ -54,3 +54,13 @@ describe("firstTryPassRate", () => {
     expect(firstTryPassRate([]).pct).toBeNull();
   });
 });
+
+it("keeps a failed first attempt in its original month through rebooking and a later pass", () => {
+  const firstTestOn = "2026-12-28";
+  const period = { start: "2026-12-01", end: "2027-01-01" };
+  for (const stage of ["test_booked", "test_passed", "dl_issued"]) {
+    const data = [{ stage, attempts: stage === "test_booked" ? 1 : 2, firstTestOn, testDate: "2027-01-05" }];
+    expect(firstTryPassRate(data, period)).toEqual({ passedFirstTry: 0, tookTest: 1, pct: 0 });
+    expect(firstTryPassRate(data, { start: period.end, end: "2027-02-01" }).tookTest).toBe(0);
+  }
+});

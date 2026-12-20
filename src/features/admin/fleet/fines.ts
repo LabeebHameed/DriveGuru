@@ -7,6 +7,8 @@ export type TraceLesson = {
   studentId: string | null;
   startsAt: Date;
   durationMinutes: number;
+  driveStartedAt?: Date | null;
+  driveEndedAt?: Date | null;
   status: string;
 };
 
@@ -15,11 +17,10 @@ export type FineTrace = { lessonId: string; instructorId: string; studentId: str
 /** startsAt <= t < startsAt + duration, same vehicle, status scheduled or completed. */
 export function traceFine(vehicleId: string, occurredAt: Date, lessons: TraceLesson[]): FineTrace | null {
   const t = occurredAt.getTime();
-  const hit = lessons.find((l) => {
-    if (l.vehicleId !== vehicleId) return false;
-    if (l.status !== "scheduled" && l.status !== "completed") return false;
-    const start = l.startsAt.getTime();
-    return start <= t && t < start + l.durationMinutes * 60_000;
-  });
+  const candidates = lessons.filter(l => l.vehicleId === vehicleId && ["scheduled", "completed"].includes(l.status));
+  // Prefer the recorded turn over the timetable if one learner drove into the next slot.
+  const hit = candidates.find(l => l.driveStartedAt && l.driveStartedAt.getTime() <= t &&
+    t < (l.driveEndedAt?.getTime() ?? l.driveStartedAt.getTime() + l.durationMinutes * 60_000))
+    ?? candidates.find(l => !l.driveStartedAt && l.startsAt.getTime() <= t && t < l.startsAt.getTime() + l.durationMinutes * 60_000);
   return hit ? { lessonId: hit.id, instructorId: hit.instructorId, studentId: hit.studentId } : null;
 }

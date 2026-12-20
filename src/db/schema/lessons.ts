@@ -115,3 +115,15 @@ export const pickups = pgTable("pickups", {
   driving: timestamp("driving", { withTimezone: true }),
   finished: timestamp("finished", { withTimezone: true }),
 });
+
+/** One expiring nearby or arrival invitation per learner, shared across app instances. */
+export const pickupPrompts = pgTable("pickup_prompts", {
+  student: uuid("student").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  id: uuid("id").notNull().defaultRandom(),
+  lesson: uuid("lesson").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  instructor: uuid("instructor").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  pickup: jsonb("pickup").$type<import("@/features/student/check-in").Pickup>().notNull(),
+  phase: text("phase", { enum: ["waiting", "prompt", "declined", "ready"] }).notNull(),
+  expires: timestamp("expires", { withTimezone: true }).notNull(),
+});

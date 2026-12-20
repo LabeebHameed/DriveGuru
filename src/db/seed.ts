@@ -659,10 +659,10 @@ LEARNERS.forEach((s, k) => {
       else if (lic === "el") caseRows.push({ ...common, stage: "ll_issued", notes: "Eligible for the driving test. Book a slot." });
       else if (lic === "ex") caseRows.push({ ...common, stage: "ll_issued", notes: `LL expires on ${dates.llExpiresOn}. Book the test or renew.` });
       else if (lic === "tb") caseRows.push({ ...common, stage: "test_booked", testDate: dstr(s.test!), notes: "Driving test booked; school car on test day." });
-      else if (lic === "tf") caseRows.push({ ...common, stage: "test_failed", testDate: dstr(s.test!), attempts: 1, notes: "Failed on reverse parking. Re-test after extra practice." });
-      else if (lic === "p1") caseRows.push({ ...common, stage: "test_passed", testDate: dstr(s.test!), attempts: 1, notes: "Passed on the first attempt. DL to be dispatched." });
-      else if (lic === "p2") caseRows.push({ ...common, stage: "test_passed", testDate: dstr(s.test!), attempts: 2, notes: `Failed first attempt on ${dstr(s.test! - 9)}, passed the second.` });
-      else caseRows.push({ ...common, stage: "dl_issued", testDate: dstr(s.test!), attempts: 1, dlNumber: `KL4720${now.getFullYear()}${String(700000 + k * 91)}`, notes: "Passed first time. DL issued." });
+      else if (lic === "tf") caseRows.push({ ...common, stage: "test_failed", testDate: dstr(s.test!), firstTestOn: dstr(s.test!), attempts: 1, notes: "Failed on reverse parking. Re-test after extra practice." });
+      else if (lic === "p1") caseRows.push({ ...common, stage: "test_passed", testDate: dstr(s.test!), firstTestOn: dstr(s.test!), attempts: 1, notes: "Passed on the first attempt. DL to be dispatched." });
+      else if (lic === "p2") caseRows.push({ ...common, stage: "test_passed", testDate: dstr(s.test!), firstTestOn: dstr(s.test! - 9), attempts: 2, notes: `Failed first attempt on ${dstr(s.test! - 9)}, passed the second.` });
+      else caseRows.push({ ...common, stage: "dl_issued", testDate: dstr(s.test!), firstTestOn: dstr(s.test!), attempts: 1, dlNumber: `KL4720${now.getFullYear()}${String(700000 + k * 91)}`, notes: "Passed first time. DL issued." });
     }
   }
 

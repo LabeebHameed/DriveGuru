@@ -55,7 +55,7 @@ export async function getStudentDashboard(studentId: string) {
   const [ride] = await db.select({lesson:pickups.lesson, confirmed:pickups.confirmed, driving:pickups.driving,
     finished:pickups.finished, model:vehicles.name, registration:vehicles.regNumber})
     .from(pickups).innerJoin(vehicles,eq(vehicles.id,pickups.vehicle)).where(eq(pickups.student,studentId));
-  const request = checkIns.current(studentId);
+  const request = await checkIns.current(studentId, db);
   const today = mine.filter(l => l.status === "scheduled" && schoolDay(l.startsAt) === schoolDay(now));
   const active = mine.find(l => l.id === ride?.lesson) ?? today.find(l => l.id === request?.lesson) ?? today[0];
   const [vehicle] = active ? await db.select({vehicleId:vehicles.id, model:vehicles.name, registration:vehicles.regNumber, assigned:vehicles.assigned})
@@ -71,7 +71,7 @@ export async function getStudentDashboard(studentId: string) {
     /** Price of the next lesson to book: null while it is still part of the course. */
     nextBookingPriceInr: nextBooking.kind === "course" ? null : nextBooking.priceInr,
     next: active ?? upcoming[0] ?? null,
-    pickup, vehicle, ride,
+    pickup, vehicle, ride, invitation: request,
     upNext: upcoming.filter(l => l.id !== (active ?? upcoming[0])?.id),
   };
 }

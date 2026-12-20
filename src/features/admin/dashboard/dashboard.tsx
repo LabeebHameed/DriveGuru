@@ -221,7 +221,7 @@ export function FleetDashboard() {
           </div>
         </header>
         <div className="fleet-heading">
-          <h1>Dashboard</h1>
+          <h1>Fleet simulation</h1><Link href="/admin">Back to live fleet</Link>
           <div data-popup>
             <button onClick={() => toggle("period")} aria-expanded={panel === "period"}>{periods[period]} <ChevronDown size={15} /></button>
             {panel === "period" && <div className="fleet-menu">

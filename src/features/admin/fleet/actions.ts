@@ -181,6 +181,8 @@ export async function addFine(formData: FormData) {
       studentId: enrollments.studentId,
       startsAt: lessons.startsAt,
       durationMinutes: lessons.durationMinutes,
+      driveStartedAt: lessons.driveStartedAt,
+      driveEndedAt: lessons.driveEndedAt,
       status: lessons.status,
     })
     .from(lessons)

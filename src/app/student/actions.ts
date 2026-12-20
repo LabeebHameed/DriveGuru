@@ -25,23 +25,25 @@ export async function studentUpdates() {
 }
 
 async function resolveArrival(sub: string, data: Awaited<ReturnType<typeof getStudentDashboard>>, command?: Command) {
-  const record = checkIns.current(sub);
+  let record = data?.invitation;
   if (!record) return null;
   const pickup = data?.pickup;
   if (!pickup || data.ride) {
-    checkIns.clear(sub, record.id);
+    await checkIns.clear(sub, record.id);
     return null;
   }
 
   if (command?.kind === "answer" && typeof command.yes === "boolean") {
-    checkIns.answer(sub, command.id, command.yes);
+    if (record.id !== command.id) return null;
+    record = await checkIns.answer(sub, record.id, command.yes);
+    if (!record) return null;
   }
   let message = "";
   if (command?.kind === "scan") {
     if (record.id !== command.id || record.phase !== "ready" || typeof command.code !== "string") return null;
     message = await operate("student", sub, "scan", command.code, pickup.assigned, record.lesson, pickup.vehicleId);
     if (!message) {
-      checkIns.clear(sub, record.id);
+      await checkIns.clear(sub, record.id);
       return null;
     }
   }

@@ -15,6 +15,7 @@ import type { Papers } from "@/features/instructor/papers-query";
 import { hoursMinutes, type Point } from "@/features/instructor/route-view";
 import { ServiceWorkerRegister } from "@/components/shell/sw-register";
 import { cn } from "@/lib/utils";
+import { LocationSharing } from "./location-sharing";
 import { Header } from "./header";
 import { DrivingNav } from "@/components/shell/driving-nav";
 import { RouteCard, type MapStop, type StopTone } from "./route-card";
@@ -139,6 +140,7 @@ export function Home({ profile, date, tomorrowDate, tomorrow, lessons, fleet, at
       </dialog>}
       <DrivingNav role="instructor" active={tab} onSelect={setTab} />
       <main>
+        {road && vehicle.since && <LocationSharing key={vehicle.since} vehicleId={vehicle.id} assigned={vehicle.since} />}
         {target?.stops && vehicle && <NearbyAlert key={target.id} student={target} point={target.stops.pickup} vehicle={vehicle.id} stop={watch} report={setNotice}/>}
 
         {notice && !sheet && <p role="alert" className="mb-2 text-sm">{notice}</p>}

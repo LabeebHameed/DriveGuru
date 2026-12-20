@@ -27,3 +27,9 @@ describe("rangeBounds", () => {
     expect(parseRange("month")).toBe("month");
   });
 });
+
+it("keeps the school month at the UTC boundary and can share the closed month", () => {
+  const now = new Date("2026-12-31T18:30Z");
+  expect(rangeBounds("month", now).start).toEqual(now);
+  expect(rangeBounds("previous", now)).toEqual({ start: new Date("2026-11-30T18:30Z"), end: now });
+});

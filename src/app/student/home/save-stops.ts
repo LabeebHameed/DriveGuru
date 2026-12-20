@@ -15,7 +15,7 @@ export async function saveStops(id:string, input:unknown) {
   const {sub}=await requireRole("student");
   const result=schema.safeParse(input);
   if (!z.uuid().safeParse(id).success || !result.success) return "Check the landmark and map pins.";
-  if (checkIns.current(sub)?.lesson===id) return "Pickup has already started.";
+  if ((await checkIns.current(sub))?.lesson===id) return "Pickup has already started.";
   const db=await getDb();
   const mine=db.select({id:enrollments.id}).from(enrollments)
     .where(and(eq(enrollments.studentId,sub),eq(enrollments.status,"active")));

@@ -47,7 +47,7 @@ export async function scheduleOptions(input: z.input<typeof request>): Promise<R
     }
     const [ride] = await tx.select({ lesson: pickups.lesson }).from(pickups).where(eq(pickups.lesson, id));
     if (ride) return { mode: "error", message: "Check-in is already underway for this lesson." };
-    const check = checkIns.current(sub);
+    const check = await checkIns.current(sub, tx);
     if (check?.lesson === id && check.phase !== "declined") {
       return { mode: "error", message: "Pickup is active for this lesson. Contact your instructor to change it." };
     }

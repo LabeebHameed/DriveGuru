@@ -1,4 +1,5 @@
 import path from "node:path";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
@@ -26,7 +27,7 @@ async function create(): Promise<Db> {
   if (url) {
     return drizzlePostgres(postgres(url, { prepare: false }), { schema }) as unknown as Db;
   }
-  const db = drizzlePglite(new PGlite(pgliteDir()), { schema });
+  const db = drizzlePglite(new PGlite(pgliteDir(), { extensions: { btree_gist } }), { schema });
   await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
   return db;
 }

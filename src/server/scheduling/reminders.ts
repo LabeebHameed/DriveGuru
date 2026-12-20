@@ -1,33 +1,32 @@
 import "server-only";
-import { and, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { enrollments, lessons } from "@/db/schema";
+import { enrollments, lessons, notifications } from "@/db/schema";
 import { formatDateTime } from "@/lib/format";
-import { notify } from "@/server/notify";
+import { istAt } from "./rules";
 
-/** Remind every learner with a scheduled lesson tomorrow (once per lesson). Returns how many were sent. */
+/** The office button and scheduled job can run together. Claim and notify in one transaction. */
 export async function sendDayBeforeReminders(now: Date = new Date()): Promise<{ sent: number }> {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() + 1);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-
+  const start = istAt(now, 24);
+  const end = istAt(now, 48);
   const db = await getDb();
-  const due = await db
-    .select({ id: lessons.id, startsAt: lessons.startsAt, pickupAddress: lessons.pickupAddress, studentId: enrollments.studentId })
-    .from(lessons)
-    .innerJoin(enrollments, eq(enrollments.id, lessons.enrollmentId))
-    .where(and(eq(lessons.status, "scheduled"), isNull(lessons.reminderSentAt), gte(lessons.startsAt, start), lt(lessons.startsAt, end)));
-
-  for (const l of due) {
-    await notify(l.studentId, {
-      kind: "lesson_reminder",
+  return db.transaction(async (tx) => {
+    const due = await tx
+      .select({ id: lessons.id, startsAt: lessons.startsAt, pickupAddress: lessons.pickupAddress, studentId: enrollments.studentId })
+      .from(lessons)
+      .innerJoin(enrollments, eq(enrollments.id, lessons.enrollmentId))
+      .where(and(eq(lessons.status, "scheduled"), isNull(lessons.reminderSentAt), gte(lessons.startsAt, start), lt(lessons.startsAt, end)))
+      .orderBy(lessons.id)
+      .for("update", { of: lessons });
+    if (!due.length) return { sent: 0 };
+    await tx.insert(notifications).values(due.map(l => ({
+      userId: l.studentId,
+      kind: "lesson_reminder" as const,
       title: "Lesson tomorrow",
       body: `Your lesson is on ${formatDateTime(l.startsAt)}${l.pickupAddress ? `, pickup from ${l.pickupAddress}` : ""}.`,
       href: "/student",
-    });
-    await db.update(lessons).set({ reminderSentAt: now }).where(eq(lessons.id, l.id));
-  }
-  return { sent: due.length };
+    })));
+    await tx.update(lessons).set({ reminderSentAt: now }).where(inArray(lessons.id, due.map(l => l.id)));
+    return { sent: due.length };
+  });
 }

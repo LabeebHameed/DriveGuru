@@ -33,6 +33,9 @@ describe("payroll calc", () => {
   it("defaults to the current month", () => {
     expect(monthPeriod(new Date(2026, 1, 10))).toEqual({ from: "2026-02-01", to: "2026-02-28" });
   });
+  it("uses the school month at the UTC year boundary", () => {
+    expect(monthPeriod(new Date("2026-12-31T18:30:00Z"))).toEqual({ from: "2027-01-01", to: "2027-01-31" });
+  });
   it("validates dates", () => {
     expect(isYmd("2026-12-01")).toBe(true);
     expect(isYmd("12/01/2026")).toBe(false);

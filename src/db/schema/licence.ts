@@ -27,6 +27,7 @@ export const licenceCases = pgTable("licence_cases", {
   testDate: text("test_date"),
   /** The vehicle they practised in, assigned for test day. */
   testVehicleId: uuid("test_vehicle_id").references(() => vehicles.id),
+  firstTestOn: text("first_test_on"),
   attempts: integer("attempts").notNull().default(0),
   dlNumber: text("dl_number"),
   notes: text("notes"),

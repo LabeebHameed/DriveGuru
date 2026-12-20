@@ -76,7 +76,7 @@ export async function bookTrial(_prev: FormState, formData: FormData): Promise<F
     if (conflicts.length) return { error: [...new Set(conflicts.map((c) => conflictMessage[c.kind]))].join(" ") };
   }
 
-  await db.insert(lessons).values({
+  const [trial] = await db.insert(lessons).values({
     enrollmentId: null,
     leadId: lead.id,
     instructorId: v.instructorId,
@@ -88,7 +88,8 @@ export async function bookTrial(_prev: FormState, formData: FormData): Promise<F
     pickupAddress: lead.pickupAddress,
     pickupLat: lead.pickupLat,
     pickupLng: lead.pickupLng,
-  });
+  }).onConflictDoNothing().returning({ id: lessons.id });
+  if (!trial) return { error: "That slot was just taken. Pick another time." };
   if (lead.status === "new" || lead.status === "contacted") await db.update(leads).set({ status: "trial_booked" }).where(eq(leads.id, lead.id));
   revalidatePath("/admin/students");
   revalidatePath(`/admin/students/enquiries/${lead.id}`);

@@ -36,6 +36,27 @@
       "when": 1797695467786,
       "tag": "0004_merge_admin_routes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797722955259,
+      "tag": "0005_owner_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797724416488,
+      "tag": "0006_pickup_prompts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797724676754,
+      "tag": "0007_lesson_overlap_guard",
+      "breakpoints": true
     }
   ]
 }

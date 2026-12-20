@@ -85,7 +85,7 @@ export default async function Home() {
 
     {next && <LiveMap markers={markers} lines={lines} pill={status.pill} tone={status.tone}
       fitKey={`${live ? "live" : "stops"}:${live?.car ? "car" : "idle"}:${next.id}:${pickupPoint}:${dropPoint}`}
-      refreshMs={live?.car ? REFRESH_MS : null}>
+      refreshMs={live || data.vehicle ? REFRESH_MS : null}>
       {(carReg || carName) && <div className="grid gap-3 border-t p-4">
         <div className="flex items-center gap-2.5">
           <div className="vehicle-thumb"><VehiclePortrait type={data.vehicleType} name={carName ?? ""} /></div>

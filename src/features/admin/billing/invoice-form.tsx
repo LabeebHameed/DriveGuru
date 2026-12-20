@@ -48,9 +48,9 @@ export function InvoiceForm({ students, studentId }: { students?: { id: string; 
                 <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
               ))}
             </Select>
-            <Input className="col-span-12 sm:col-span-4" placeholder="Description" value={l.description} onChange={(e) => patch(i, { description: e.target.value })} aria-label="Description" />
+            <Input className="col-span-12 sm:col-span-4" required maxLength={200} placeholder="Description" value={l.description} onChange={(e) => patch(i, { description: e.target.value })} aria-label="Description" />
             <Input className="col-span-4 sm:col-span-1" type="number" min={1} value={l.quantity} onChange={(e) => patch(i, { quantity: Number(e.target.value) })} aria-label="Quantity" />
-            <Input className="col-span-6 sm:col-span-3" type="number" min={0} placeholder="Unit price (INR)" value={l.unitPriceInr || ""} onChange={(e) => patch(i, { unitPriceInr: Number(e.target.value) })} aria-label="Unit price" />
+            <Input className="col-span-6 sm:col-span-3" type="number" min={1} required placeholder="Price (INR)" value={l.unitPriceInr || ""} onChange={(e) => patch(i, { unitPriceInr: Number(e.target.value) })} aria-label="Unit price" />
             <Button type="button" variant="ghost" size="icon" className="col-span-2 sm:col-span-1" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))} aria-label="Remove line">
               <Trash2Icon />
             </Button>

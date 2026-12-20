@@ -25,7 +25,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const db = await getDb();
   const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
   if (user) {
-    if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return invalid;
+    if (!user.active || !(await verifyPassword(parsed.data.password, user.passwordHash))) return invalid;
     await startSession(user);
     redirect(homeForRole(user.role));
   }
@@ -35,7 +35,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const children = await db
     .select()
     .from(users)
-    .where(and(eq(users.role, "student"), sql`lower(${users.guardianEmail}) = ${parsed.data.email}`));
+    .where(and(eq(users.active, true), eq(users.role, "student"), sql`lower(${users.guardianEmail}) = ${parsed.data.email}`));
   for (const child of children) {
     if (await verifyPassword(parsed.data.password, child.passwordHash)) {
       await startSession(child, { viewer: "guardian" });

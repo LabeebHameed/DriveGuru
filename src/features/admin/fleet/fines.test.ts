@@ -19,6 +19,17 @@ describe("traceFine", () => {
     expect(traceFine("v1", new Date("2026-12-19T07:45:00Z"), [lesson()])).toBeNull();
     expect(traceFine("v1", new Date("2026-12-19T06:59:00Z"), [lesson()])).toBeNull();
   });
+  it("prefers a recorded turn that ran late and excludes its recorded end", () => {
+    const recorded = lesson({
+      driveStartedAt: new Date("2026-12-19T07:05:00Z"),
+      driveEndedAt: new Date("2026-12-19T07:50:00Z"),
+      status: "completed",
+    });
+    const next = lesson({ id: "l2", startsAt: new Date("2026-12-19T07:45:00Z") });
+    expect(traceFine("v1", new Date("2026-12-19T07:48:00Z"), [next, recorded])?.lessonId).toBe("l1");
+    expect(traceFine("v1", new Date("2026-12-19T07:50:00Z"), [next, recorded])?.lessonId).toBe("l2");
+    expect(traceFine("v1", new Date("2026-12-19T07:01:00Z"), [recorded])).toBeNull();
+  });
   it("ignores other vehicles and cancelled lessons", () => {
     const t = new Date("2026-12-19T07:10:00Z");
     expect(traceFine("v2", t, [lesson()])).toBeNull();

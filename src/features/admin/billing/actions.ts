@@ -57,7 +57,7 @@ const lineSchema = z.object({
   category: z.enum(CATEGORIES),
   description: z.string().trim().min(1).max(200),
   quantity: z.coerce.number().int().positive(),
-  unitPriceInr: z.coerce.number().int().min(0),
+  unitPriceInr: z.coerce.number().int().positive(),
 });
 const invoiceSchema = z.object({
   studentId: z.string().min(1),
@@ -94,6 +94,7 @@ export async function sendReminderAction(formData: FormData) {
   await notify(inv.studentId, {
     kind: "payment_due",
     title: "Payment reminder",
+    href: "/student/billing",
     body: `${formatInr(balance)} is still due on invoice ${inv.number}${inv.dueOn ? ` (due ${inv.dueOn})` : ""}. Please pay at the school desk or by UPI.`,
   });
   revalidatePath(`/admin/students/${inv.studentId}`);

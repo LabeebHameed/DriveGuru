@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./users";
 
 export const notificationKindEnum = pgEnum("notification_kind", [
@@ -32,7 +32,8 @@ export const notifications = pgTable("notifications", {
 export const reportShares = pgTable("report_shares", {
   id: uuid("id").primaryKey().defaultRandom(),
   token: text("token").notNull().unique(),
-  /** today | week | month */
+  /** The aggregate figures at the time the office created the link. */
+  snapshot: jsonb("snapshot").$type<import("@/features/admin/reports/metrics").OwnerReport>(),
   range: text("range").notNull(),
   createdById: uuid("created_by_id").references(() => users.id),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 
 const titles: Record<string, string> = {
+  "/student/billing": "Invoices & payments",
   "/student/profile": "My profile",
   "/student/home": "My course",
   "/student/progress": "My progress",
