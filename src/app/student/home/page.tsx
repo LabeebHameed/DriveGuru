@@ -1,3 +1,4 @@
+import { Graduation } from "./graduation";
 import Link from "next/link";
 import { RouteNote } from "@/components/map/route-note";
 import { VehiclePortrait } from "@/features/fleet/vehicle-portrait";
@@ -25,6 +26,7 @@ export default async function Home() {
   const session = await requireRole("student");
   const { sub } = session;
   const data = await getStudentDashboard(sub);
+  if (!data && !isGuardian(session)) return <Graduation studentId={sub} />;
   if (!data) return <p className="panel p-5">No active course. Contact the school to check your enrolment.</p>;
   const { progress, next, pickup, ride } = data;
   const assigned = data.vehicle ?? pickup;

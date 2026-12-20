@@ -29,6 +29,7 @@ export const courses = pgTable("courses", {
 });
 
 export const enrollments = pgTable("enrollments", {
+  graduationMessage: text("graduation_message"),
   id: uuid("id").primaryKey().defaultRandom(),
   studentId: uuid("student_id").notNull().references(() => users.id),
   courseId: uuid("course_id").notNull().references(() => courses.id),

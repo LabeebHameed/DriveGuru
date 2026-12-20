@@ -32,6 +32,7 @@ export const routes = pgTable(
 );
 
 export const lessons = pgTable("lessons", {
+  drivenKm: doublePrecision("driven_km"),
   id: uuid("id").primaryKey().defaultRandom(),
   /** Null for trial lessons booked from an enquiry before enrolment. */
   enrollmentId: uuid("enrollment_id").references(() => enrollments.id),

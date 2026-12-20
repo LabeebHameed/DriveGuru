@@ -57,6 +57,13 @@
       "when": 1797724676754,
       "tag": "0007_lesson_overlap_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797730000000,
+      "tag": "0008_wrapped",
+      "breakpoints": true
     }
   ]
 }
