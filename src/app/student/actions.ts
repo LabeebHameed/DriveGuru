@@ -1,7 +1,7 @@
 "use server";
 
 import { createHash } from "node:crypto";
-import { requireRole } from "@/server/auth/session";
+import { requireRole, isGuardian } from "@/server/auth/session";
 import { operate } from "@/features/fleet/store";
 import { checkIns } from "@/features/student/check-in";
 import { getStudentDashboard } from "@/features/student/queries";
@@ -11,12 +11,16 @@ type Command =
   | { kind: "scan"; id: string; code: string };
 
 export async function arrivalStatus(command?: Command) {
-  const { sub } = await requireRole("student");
+  const session = await requireRole("student");
+  if (isGuardian(session)) throw new Error("Student check-in requires a student login.");
+  const { sub } = session;
   return resolveArrival(sub, await getStudentDashboard(sub), command);
 }
 
 export async function studentUpdates() {
-  const { sub } = await requireRole("student");
+  const session = await requireRole("student");
+  if (isGuardian(session)) throw new Error("Student check-in requires a student login.");
+  const { sub } = session;
   const data = await getStudentDashboard(sub);
   return {
     revision: createHash("sha256").update(JSON.stringify(data)).digest("hex"),

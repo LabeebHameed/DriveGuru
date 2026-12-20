@@ -1,3 +1,5 @@
+import { signVehicleQr, vehicleQrPath } from "@/server/routing/qr";
+import { env } from "@/server/env";
 import { decide } from "./reports";
 import { reports } from "@/db/schema";
 import { expect, test, vi } from "vitest";
@@ -19,11 +21,13 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   expect((await fleetFor(a)).cars.find(c => c.id === broken!.id)?.label).toBe("Broken down");
   expect(await operate("instructor",a,"scan","driveguru:vehicle:"+broken!.qr)).toBe("Vehicle broken down.");
   const qr = "driveguru:vehicle:"+car!.qr;
+  const sticker = "http://localhost:3000" + vehicleQrPath(car!.id, signVehicleQr(car!.id, car!.qrSecret, env.sessionSecret));
+  expect(await operate("instructor",a,"scan",sticker + "x")).toBeTruthy();
   const bookings = new Map<string,string>();
   const scan = (who:string, code=qr)=>operate(who===a||who===b?"instructor":"student",who,"scan",code,
     who===a||who===b ? undefined : since, bookings.get(who), car!.id);
   expect(await operate("student",s,"scan",qr)).toBeTruthy();
-  const results = await Promise.all([a,b].map(id=>operate("instructor",id,"scan",qr)));
+  const results = await Promise.all([a,b].map(id=>operate("instructor",id,"scan",sticker)));
   expect(results.filter(x=>!x)).toHaveLength(1);
   const owner = results[0] ? b : a;
   const since = (await fleetFor(owner)).cars[0]!.since;
@@ -39,7 +43,7 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   expect(await operate("student",s,"scan",qr,since,bookings.get(t),car!.id)).toBeTruthy();
   expect(await operate("student",s,"scan",qr,since,bookings.get(s),car2!.id)).toBeTruthy();
   expect(await scan(s,"driveguru:vehicle:"+car2!.qr)).toContain("Wrong vehicle");
-  expect(await scan(s)).toBe("");
+  expect(await scan(s,sticker)).toBe("");
   expect((await fleetFor(owner)).riders[0]?.minutes).toBe(45);
   expect(await scan(s)).toBeTruthy();
   const id = (await fleetFor(owner)).riders[0]!.id;
@@ -65,5 +69,6 @@ test("vehicle ownership, capacity, approval, maintenance and replacement", async
   expect(await operate("admin",admin,"release",car!.id,(await fleetFor(b)).cars[0]!.since)).toBe("");
   expect(await operate("admin",admin,"rotate",car!.id)).toBe("");
   expect(await scan(a)).toBeTruthy();
+  expect(await scan(a,sticker)).toBeTruthy();
   vi.unstubAllEnvs();
 },30000);

@@ -43,7 +43,10 @@ export function Arrival() {
         setStatus(next);
         if (!next) setMismatch("");
         setError(false);
-        if (last !== undefined && last !== revision) router.refresh();
+        if (last !== undefined && last !== revision) {
+          window.dispatchEvent(new Event("driveguru:student-update"));
+          router.refresh();
+        }
         last = revision;
       } catch {
         if (!disposed && ticket === version.current) setError(true);

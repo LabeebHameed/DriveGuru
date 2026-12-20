@@ -1,5 +1,5 @@
 
-import { axes, grade, keys, type Scores } from "./model";
+import { axes, keys, type Scores } from "./model";
 
 function point(i: number, radius: number) {
   const angle = i * Math.PI * 2 / 5;
@@ -21,7 +21,7 @@ export function Wheel({ ratings }: { ratings: Scores | null }) {
         <g transform={`rotate(${i*72})`} stroke="var(--foreground)" opacity=".3" strokeWidth="1">
           <path d="M0 0V-103 M-3 -20h6 M-3 -40h6 M-3 -60h6 M-3 -80h6"/>
         </g>
-        <text x={x} y={y+8} fontSize="23">{ratings ? grade(ratings[key]) : "–"}</text>
+        <text x={x} y={y+8} fontSize="23">{ratings ? ratings[key] : "–"}</text>
         <text transform={`translate(${tx} ${ty}) rotate(${i*72 - (i===2 || i===3 ? 180 : 0)})`}
           y="4" fontSize="13">{axes[key]}</text>
         {ratings && <circle cx={point(i,ratings[key]*20)[0]} cy={point(i,ratings[key]*20)[1]} r="3.4" stroke="var(--card)" fill="var(--primary)"/>}

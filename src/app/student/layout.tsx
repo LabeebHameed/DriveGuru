@@ -56,7 +56,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
         {parent && <p className="mb-3 flex h-7 w-fit items-center rounded-full bg-accent-tint px-3 text-xs font-medium text-primary">
           Parent view · {name}’s course
         </p>}
-        <Arrival />
+        {!parent && <Arrival />}
         {children}
       </main>
     </DrivingApp>

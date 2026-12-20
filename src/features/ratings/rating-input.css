@@ -1,0 +1,30 @@
+.segment-rating {
+  color-scheme: light;
+  text-align: center;
+  border-radius: 20px;
+  padding: 16px;
+  background: radial-gradient(ellipse at center, #f7f6f2, #edeae4);
+  color: #35332e;
+  user-select: none;
+}
+.segment-rating p { color: #706c63; }
+.score-bars {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  height: 46px;
+  padding-bottom: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+.score-bars:active { cursor: grabbing; }
+.score-bars span {
+  flex: 1;
+  border-radius: 7px 7px 2px 2px;
+  background-image: radial-gradient(ellipse at 30% 0%, #fff3, transparent 74%), linear-gradient(#ffffff12, #0002);
+  box-shadow: inset 0 1px 0 #ffffff50, inset 0 -2px 3px #0002;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .score-bars span { transition: height 180ms cubic-bezier(.2,.85,.4,1.35), background-color 120ms; }
+  .score-bars:active span { transition-duration: 70ms; }
+}

@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IdCard, Radar, X } from "lucide-react";
 
 import { LearnerPass } from "./learner-pass";
 import { driverCard, saveRatings } from "./actions";
-import { axes, grade, keys, scores, type Scores } from "./model";
+import { axes, keys, scores, type Scores } from "./model";
+import { RatingInput } from "./rating-input";
 import { Wheel } from "./wheel";
 
 type Profile = NonNullable<Awaited<ReturnType<typeof driverCard>>>;
@@ -16,6 +17,22 @@ export function DriverCard({ lessonId, label = "Driver profile", compact = false
   const dialog = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<Profile | null>(null);
   const [error, setError] = useState("");
+  useEffect(() => {
+    // The student dashboard already checks for changes. Reuse it for an open graph.
+    let disposed = false;
+    async function refreshGraph() {
+      if (!dialog.current?.open) return;
+      try {
+        const updated = await driverCard(lessonId);
+        if (!disposed && updated && dialog.current?.open) setData(updated);
+      } catch { /* Preserve the last saved scores if the network drops. */ }
+    }
+    window.addEventListener("driveguru:student-update", refreshGraph);
+    return () => {
+      disposed = true;
+      window.removeEventListener("driveguru:student-update", refreshGraph);
+    };
+  }, [lessonId]);
   async function open() {
     setError("");
     setData(null);
@@ -45,9 +62,10 @@ export function DriverCard({ lessonId, label = "Driver profile", compact = false
 
 function ProfileCard({ profile, lessonId, passFirst }: { profile: Profile; lessonId?: string; passFirst: boolean }) {
   const [stats, showStats] = useState(!passFirst);
-  const [ratings, setRatings] = useState(profile.ratings);
-  const [date, setDate] = useState(profile.date);
-  const [editing, edit] = useState(false);
+  const [saved, setSaved] = useState<Scores | null>(null);
+  const ratings = saved ?? profile.ratings;
+  const date = saved ? profile.sessionDate : profile.date;
+  const [editing, edit] = useState(profile.editable);
   const [draft, change] = useState<Partial<Scores>>(profile.current ?? {});
   const [saving, save] = useState(false);
   const [message, report] = useState("");
@@ -59,8 +77,7 @@ function ProfileCard({ profile, lessonId, passFirst }: { profile: Profile; lesso
     save(true);
     try {
       if (!await saveRatings(lessonId, parsed.data)) return report("Only the assigned instructor can rate a completed session.");
-      setRatings(parsed.data);
-      setDate(profile.sessionDate);
+      setSaved(parsed.data);
       mark(true);
       edit(false);
       showStats(true);
@@ -80,9 +97,9 @@ function ProfileCard({ profile, lessonId, passFirst }: { profile: Profile; lesso
         <p className="text-center text-sm text-muted-foreground">{profile.course}</p>
         <div className="mx-auto my-3 max-w-[min(100%,36dvh)]">
           <Wheel ratings={ratings}/>
-          <span className="sr-only">{keys.map(k=>axes[k]+" "+(ratings ? grade(ratings[k]) : "unrated")).join(", ")}</span>
+          <span className="sr-only">{keys.map(k=>axes[k]+" "+(ratings ? ratings[k] + " out of 5" : "unrated")).join(", ")}</span>
         </div>
-        <p className="text-center text-sm text-muted-foreground">{ratings ? date + " IST · A highest, E lowest" : "No ratings yet. Grades appear after assessment."}</p>
+        <p className="text-center text-sm text-muted-foreground">{ratings ? date + " IST · 1 lowest, 5 highest" : "No ratings yet. Scores appear after assessment."}</p>
       </> : <LearnerPass profile={profile}/>}
     </>}
     {profile.editable && !editing && <button onClick={()=>{edit(true);report("");}} className="mt-4 w-full rounded-full bg-primary p-3 text-sm font-semibold text-primary-foreground">
@@ -90,17 +107,9 @@ function ProfileCard({ profile, lessonId, passFirst }: { profile: Profile; lesso
     </button>}
     {editing && <div className="rating-editor grid gap-3">
       <div><p className="font-semibold">{profile.name}</p>
-        <p className="text-sm text-muted-foreground">{profile.sessionDate} IST · E (1) to A (5)</p></div>
-      {keys.map(k=><fieldset key={k}>
-        <legend className="mb-1 text-sm font-medium">{axes[k]}</legend>
-        <div className="grid grid-cols-5 gap-1">{[1,2,3,4,5].map(n=>
-          <button key={n} disabled={saving} aria-pressed={draft[k]===n} onClick={()=>change({...draft,[k]:n})}
-            className="h-11 rounded-xl bg-muted font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground">{grade(n)}</button>)}</div>
-      </fieldset>)}
-      <div className="rating-actions flex gap-2">
-        <button disabled={saving} onClick={()=>{change(rated ? ratings! : {}); edit(false);report("");}} className="rounded-full border px-4">Cancel</button>
-        <button disabled={saving || !scores.safeParse(draft).success} onClick={submit} className="flex-1 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Saving…" : "Save ratings"}</button>
-      </div>
+        <p className="text-sm text-muted-foreground">{profile.sessionDate} IST</p></div>
+      <RatingInput draft={draft} disabled={saving} onChange={change} onFinish={submit}
+        onExit={() => { change(rated ? ratings! : {}); edit(false); report(""); }}/>
     </div>}
     {message && <p role="status" className="mt-2 text-center text-sm">{message}</p>}
   </>;

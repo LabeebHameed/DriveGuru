@@ -2,9 +2,9 @@ import "server-only";
 import { cache } from "react";
 import { schoolDay } from "./report";
 import { checkIns } from "./check-in";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { courses, enrollments, lessons, users, vehicles, pickups } from "@/db/schema";
+import { courses, enrollments, lessons, users, vehicles, pickups, lessonNotes } from "@/db/schema";
 import { decideLessonKind } from "@/server/scheduling/lesson-kind";
 import { countUsed, lessonsLeft } from "./lessons-left";
 
@@ -30,10 +30,11 @@ export async function getStudentDashboard(studentId: string) {
 
   const mine = await db
     .select({
-      id: lessons.id, stops: lessons.stops,
+      id: lessons.id, vehicleId: lessons.vehicleId, stops: lessons.stops,
       startsAt: lessons.startsAt,
       durationMinutes: lessons.durationMinutes,
       status: lessons.status,
+      ratingRevision: sql<string | null>`md5(${lessonNotes.skills}::text)`,
       lateCancel: lessons.lateCancel,
       kind: lessons.kind,
       instructor: users.name,
@@ -41,6 +42,7 @@ export async function getStudentDashboard(studentId: string) {
     })
     .from(lessons)
     .innerJoin(users, eq(users.id, lessons.instructorId))
+    .leftJoin(lessonNotes, eq(lessonNotes.lessonId, lessons.id))
     .where(eq(lessons.enrollmentId, enrollment.id))
     .orderBy(asc(lessons.startsAt));
 
@@ -59,7 +61,7 @@ export async function getStudentDashboard(studentId: string) {
   const today = mine.filter(l => l.status === "scheduled" && schoolDay(l.startsAt) === schoolDay(now));
   const active = mine.find(l => l.id === ride?.lesson) ?? today.find(l => l.id === request?.lesson) ?? today[0];
   const [vehicle] = active ? await db.select({vehicleId:vehicles.id, model:vehicles.name, registration:vehicles.regNumber, assigned:vehicles.assigned})
-    .from(vehicles).where(and(eq(vehicles.instructor,active.instructorId),eq(vehicles.status,"available"),
+    .from(vehicles).where(and(eq(vehicles.instructor,active.instructorId),active.vehicleId ? eq(vehicles.id,active.vehicleId) : undefined,eq(vehicles.status,"available"),
       eq(vehicles.type,enrollment.vehicleType))) : [];
   const pickup = request && active && request.lesson === active.id && request.instructor === active.instructorId &&
     request.pickup.vehicleId === vehicle?.vehicleId && request.pickup.assigned === vehicle.assigned?.toISOString() ? request.pickup : undefined;

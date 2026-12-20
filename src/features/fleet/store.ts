@@ -1,5 +1,7 @@
+import { newQrSecret, verifyVehicleQr } from "@/server/routing/qr";
+import { env } from "@/server/env";
 import { schoolBounds } from "@/features/student/report";
-import { and, asc, eq, gte, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gte, lt, ne, or, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { vehicles as v, pickups as p, lessons as l, courses, enrollments, users } from "@/db/schema";
@@ -21,12 +23,14 @@ export type Command = "scan"|"cancel"|"release"|"rotate"|"clear"|"confirm"|"reje
 
 export async function operate(role:Role, sub:string, action:Command, id:string, since?:string, lesson?:string, expectedVehicle?:string) {
   const scan = action==="scan";
-  const token = scan ? id.match(/^driveguru:vehicle:([0-9a-f-]{36})$/i)?.[1] : id;
+  // Read the admin sticker locally. Never follow a URL provided by the scanner.
+  const signed = scan ? /^(?:https?:\/\/[^/?#]+)?\/scan\/v\/([a-f0-9-]{36})\?s=([A-Za-z0-9_-]{16})$/.exec(id) : null;
+  const token = signed?.[1] ?? (scan ? id.match(/^driveguru:vehicle:([0-9a-f-]{36})$/i)?.[1] : id);
   if (!token || !z.uuid().safeParse(token).success) return "Invalid vehicle QR.";
   const db = await getDb();
   return db.transaction(async tx => {
-    const [car] = await tx.select().from(v).where(eq(scan ? v.qr : v.id,token)).for("update");
-    if (!car || car.status==="retired") return "Vehicle unavailable or QR replaced.";
+    const [car] = await tx.select().from(v).where(eq(scan && !signed ? v.qr : v.id,token)).for("update");
+    if (!car || car.status==="retired" || (signed && !verifyVehicleQr(car.id, car.qrSecret, signed[2]!, env.sessionSecret))) return "Vehicle unavailable or QR replaced.";
     const key = eq(v.id,car.id);
     const repair = car.status==="in_service";
     const riders = await tx.select().from(p).where(eq(p.vehicle,car.id));
@@ -50,14 +54,14 @@ export async function operate(role:Role, sub:string, action:Command, id:string, 
       const [booking] = await tx.select({id:l.id}).from(l)
         .innerJoin(enrollments,eq(enrollments.id,l.enrollmentId)).innerJoin(courses,eq(courses.id,enrollments.courseId))
         .where(and(eq(enrollments.studentId,sub),eq(enrollments.status,"active"),eq(courses.vehicleType,car.type),
-          eq(l.id,lesson),eq(l.status,"scheduled"),eq(l.instructorId,car.instructor),gte(l.startsAt,day),lt(l.startsAt,end)))
+          or(isNull(l.vehicleId),eq(l.vehicleId,car.id)),eq(l.id,lesson),eq(l.status,"scheduled"),eq(l.instructorId,car.instructor),gte(l.startsAt,day),lt(l.startsAt,end)))
         .orderBy(asc(l.startsAt)).limit(1).for("update");
       if (!booking) return "No matching lesson today for this instructor and vehicle type.";
       const added = await tx.insert(p).values({lesson:booking.id,vehicle:car.id,student:sub}).onConflictDoNothing().returning();
       return added.length ? "" : "Already checked in or awaiting approval.";
     }
     if (role==="admin" && action==="rotate") {
-      await tx.update(v).set({qr:crypto.randomUUID()}).where(key);
+      await tx.update(v).set({qr:crypto.randomUUID(), qrSecret:newQrSecret()}).where(key);
       return "";
     }
     if (since!==car.assigned?.toISOString()) return "Assignment changed. Refresh and try again.";
